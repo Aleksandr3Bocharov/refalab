@@ -2,7 +2,7 @@
 
 # Copyright (c) 2026 Aleksandr Bocharov
 # SPDX-License-Identifier: MIT
-# 2026-11-17
+# 2026-11-28
 # https://github.com/Aleksandr3Bocharov/refalab
 
 # *******************************************************************
@@ -28,7 +28,7 @@ case "$CURRENT_DIR" in
 esac
 
 # If there are no spaces, set environment variables
-# Environment variables of RefalAB (used by the scripts and the makefiles):
+# Environment variables of RefalAB (used by the scripts):
 # REFALABBIN, REFALABLIB, REFALABINCLUDE - the directories of the compiler binaries, of the libraries and of the headers
 # REFALABLLFLAGS, REFALABLLFLAGS_DBG - the options of clang for the LLVM IR of a RefalAB module (release, debug)
 # REFALABCFLAGS, REFALABCFLAGS_DBG - the options of the C compiler for the modules in C (release, debug with -Dmdebug)
@@ -46,30 +46,6 @@ export REFALABLFLAGS="$CURRENT_DIR/lib/obj/refalab_initiator.o -L$CURRENT_DIR/li
 export REFALABLFLAGS_DBG="$CURRENT_DIR/lib/obj/refalab_initiator_dbg.o -L$CURRENT_DIR/lib -lrefalab_dbg"
 export REFALABLFLAGS_DEBUGGER="$CURRENT_DIR/lib/obj/refalab_debugger.o -L$CURRENT_DIR/lib -lrefalab"
 export REFALABLFLAGS_DEBUGGER_DBG="$CURRENT_DIR/lib/obj/refalab_debugger_dbg.o -L$CURRENT_DIR/lib -lrefalab_dbg"
-
-# Ask the user if they want to add the bin folder to PATH
-echo ""
-printf "Do you want to add the bin folder to your PATH? (y/N): "
-read -r answer
-
-case "$answer" in
-    [yY][eE][sS]|[yY])
-        # Check if already in PATH
-        case ":$PATH:" in
-            *":$CURRENT_DIR/bin:"*)
-                echo "[INFO] Path to bin folder is already in PATH."
-                ;;
-            *)
-                # Add to current session
-                export PATH="$CURRENT_DIR/bin:$PATH"
-                echo "[SUCCESS] Path to bin folder added to current session PATH."
-                                ;;
-        esac
-        ;;
-    *)
-        echo "[INFO] Skipping PATH modification."
-        ;;
-esac
 
 echo "============================================================"
 echo "[SUCCESS] All environment variables for RefalAB are set!"

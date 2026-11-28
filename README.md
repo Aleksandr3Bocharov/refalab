@@ -5,7 +5,7 @@
 **Современный диалект языка [Рефал-2](http://www.refal.net/~belous/refal2-r.htm) с компилятором и интерпретатором на C**
 
 [![Лицензия: MIT](https://img.shields.io/badge/лицензия-MIT-blue.svg)](LICENSE)
-[![Версия](https://img.shields.io/badge/версия-2.2--dev-orange.svg)](What's%20New.md)
+[![Версия](https://img.shields.io/badge/версия-2.3--dev-orange.svg)](What's%20New.md)
 [![Компилятор](https://img.shields.io/badge/компилятор-Clang%2018.1.8+-lightgrey.svg)](https://clang.llvm.org/)
 [![Платформы](https://img.shields.io/badge/платформы-Windows%20%7C%20Linux%20%7C%20macOS-success.svg)](#-сборка)
 
@@ -45,7 +45,7 @@
 
 ## ⚡ Быстрый старт
 
-Нужны `clang` версии 18.1.8 или новее и `make` (в Windows — LLVM Mingw-w64 и `mingw32-make`).
+Нужны `clang` версии 18.1.8 или новее и `ar` (в Windows — LLVM Mingw-w64, в нем есть все необходимое).
 
 ```sh
 # 1. Скачайте исходники и перейдите в папку refalab
@@ -53,7 +53,8 @@ git clone https://github.com/Aleksandr3Bocharov/refalab.git
 cd refalab
 
 # 2. Соберите компилятор и интерпретатор
-make
+clang -DPOSIX build_refalab.c -o build_refalab
+./build_refalab
 
 # 3. Скомпилируйте и запустите пример
 ./refalabclg tests/hello
@@ -66,7 +67,8 @@ Hello World!
 ```
 
 > [!NOTE]
-> В Windows запуск примера выглядит так: `refalabclg tests\hello`.
+> В Windows сборка выполняется командами `clang build_refalab.c -o build_refalab.exe` и `build_refalab`,
+> запуск примера выглядит так: `refalabclg tests\hello`.
 
 Исходный текст примера (`tests/hello.ref`):
 
@@ -88,10 +90,20 @@ $END.
 
 | Платформа | Инструкция | Требуется |
 | :--- | :--- | :--- |
-| 🪟 **Windows** | [Make.Windows.md](Make.Windows.md) | [LLVM Mingw-w64](https://github.com/mstorsjo/llvm-mingw) 18.1.8+ (POSIX threads, UCRT), `mingw32-make` |
-| 🐧 **Linux / macOS** | [Make.POSIX.md](Make.POSIX.md) | `clang` 18.1.8+, `make` |
+| 🪟 **Windows** | [Build.Windows.md](Build.Windows.md) | [LLVM Mingw-w64](https://github.com/mstorsjo/llvm-mingw) 18.1.8+ (POSIX threads, UCRT) |
+| 🐧 **Linux / macOS** | [Build.POSIX.md](Build.POSIX.md) | `clang` 18.1.8+, `ar` |
 
-Список всех целей сборки выводит команда `make help` (в Windows — `mingw32-make help`).
+Систему собирает одна программа на Си — [build_refalab.c](build_refalab.c). Режимы запуска:
+
+| Команда | Что делает |
+| :--- | :--- |
+| `build_refalab` | собирает обычный режим и режим отладки |
+| `build_refalab release` | только обычный режим |
+| `build_refalab debug` | только режим отладки |
+| `build_refalab clean` | удаляет `build`, `bin`, `lib` и убирает `bin` из `PATH` |
+
+При повторном запуске пересобираются только измененные файлы. После успешной сборки программа
+предлагает добавить папку `bin` в `PATH`.
 
 **Результат сборки**
 
@@ -173,6 +185,7 @@ $END.
 
 ```text
 refalab/
+├── build_refalab.c  # программа сборки РефалАБ-системы
 ├── src/
 │   ├── comp/     # компилятор
 │   └── inter/    # интерпретатор и библиотека

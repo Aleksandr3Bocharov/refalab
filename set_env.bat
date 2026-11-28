@@ -2,7 +2,7 @@
 
 rem Copyright (c) 2026 Aleksandr Bocharov
 rem SPDX-License-Identifier: MIT
-rem 2026-11-17
+rem 2026-11-28
 rem https://github.com/Aleksandr3Bocharov/refalab
 
 rem *******************************************************************
@@ -25,7 +25,7 @@ if not "%current_dir%"=="%current_dir: =%" (
 )
 
 rem If there are no spaces, set environment variables
-rem Environment variables of RefalAB (used by the scripts and the makefiles):
+rem Environment variables of RefalAB (used by the scripts):
 rem REFALABBIN, REFALABLIB, REFALABINCLUDE - the directories of the compiler binaries, of the libraries and of the headers
 rem REFALABLLFLAGS, REFALABLLFLAGS_DBG - the options of clang for the LLVM IR of a RefalAB module (release, debug)
 rem REFALABCFLAGS, REFALABCFLAGS_DBG - the options of the C compiler for the modules in C (release, debug with -Dmdebug)
@@ -44,33 +44,6 @@ setx REFALABLFLAGS "%~dp0lib\obj\refalab_initiator.o -L%~dp0lib -lrefalab -pthre
 setx REFALABLFLAGS_DBG "%~dp0lib\obj\refalab_initiator_dbg.o -L%~dp0lib -lrefalab_dbg -pthread"
 setx REFALABLFLAGS_DEBUGGER "%~dp0lib\obj\refalab_debugger.o -L%~dp0lib -lrefalab -pthread"
 setx REFALABLFLAGS_DEBUGGER_DBG "%~dp0lib\obj\refalab_debugger_dbg.o -L%~dp0lib -lrefalab_dbg -pthread"
-
-rem Prompt block to ask for adding to PATH
-echo.
-choice /M "Do you want to add the bin folder to your user PATH?"
-if %errorlevel% equ 1 (
-rem Turn on delayed expansion to safely handle paths with parentheses (like x86)
-    setlocal enabledelayedexpansion
-    
-    echo !PATH! | findstr /I /C:"%~dp0bin" >nul
-    if !errorlevel! neq 0 (
-rem Extract the exact current user PATH safely
-        for /f "tokens=2*" %%A in ('reg query HKCU\Environment /v PATH 2^>nul') do set "USERPATH=%%B"
-        
-        if defined USERPATH (
-            setx PATH "!USERPATH!;%~dp0bin"
-        ) else (
-            setx PATH %~dp0bin
-        )
-        echo [SUCCESS] Path to bin folder added to PATH.
-    ) else (
-        echo [INFO] Path to bin folder is already in PATH.
-    )
-    
-    endlocal
-) else (
-    echo [INFO] Skipping PATH modification.
-)
 
 echo ============================================================
 echo [SUCCESS] All environment variables for RefalAB are set!
