@@ -57,7 +57,7 @@ clang -DPOSIX build_refalab.c -o build_refalab
 ./build_refalab
 
 # 3. Скомпилируйте и запустите пример
-./refalabclg tests/hello
+./bin/refalabb run tests/hello
 ```
 
 Результат:
@@ -70,7 +70,7 @@ Hello World!
 > В Windows сборка выполняется командами `clang build_refalab.c -o build_refalab.exe` и `build_refalab`,
 > запуск примера выглядит так: `refalabclg tests\hello`.
 
-Исходный текст примера (`tests/hello.ref`):
+Исходный текст примера (`tests/hello/src/hello.ref`):
 
 ```refal
 $START HELLO;
@@ -112,23 +112,36 @@ $END.
 | Компиляторы | `bin/refalabc` и `bin/refalabc_dbg` (режим отладки) |
 | Библиотеки интерпретатора | `lib/librefalab.a` и `lib/librefalab_dbg.a` |
 | Объектные файлы запуска программ и отладчика | `lib/obj/` |
+| Сборщики РефалАБ-программ | `bin/refalabb` и `bin/refalabb_dbg` (режим отладки) |
 
 ## 🚀 Запуск программ
 
-В корне репозитория лежат скрипты, которые компилируют, компонуют и запускают РефалАБ-программу. Имя файла указывается без расширения `.ref`.
+РефалАБ-программы можно собирать двумя способами.
 
-| Скрипт (POSIX / Windows) | Назначение |
+**1. Сборщик `refalabb`.** РефалАБ-программа — это папка с манифестом `refalab.prj` и папкой `src` с модулями.
+`refalabb` сам компилирует модули, компонует программу и запускает ее. Переменные окружения не нужны.
+
+```text
+hello/
+├── refalab.prj      # (Name hello) (Modules hello)
+└── src/hello.ref
+```
+
+| Команда | Что делает |
 | :--- | :--- |
-| `refalabco` / `refalabco.bat` | компиляция в объектный файл |
-| `refalabclg` / `refalabclg.bat` | компиляция, компоновка и запуск |
-| `refalabclg_dbg` / `refalabclg_dbg.bat` | то же в режиме отладки |
-| `refalabdclg` / `refalabdclg.bat` | запуск под отладчиком |
-| `refalabdclg_dbg` / `refalabdclg_dbg.bat` | запуск под отладчиком в режиме отладки |
+| `refalabb build [папка]` | компиляция и компоновка (по умолчанию) |
+| `refalabb run [папка] [-- аргументы]` | сборка и запуск |
+| `refalabb debugger [папка]` | сборка и запуск под отладчиком |
+| `refalabb clean [папка]` | удаление `build` и `bin` программы |
+| опции `--debug`, `--verbose` | режим отладки, печать выполняемых команд |
+
+**2. Вручную, без переменных окружения.** Вызовите `bin/refalabc` и `clang` с явными путями и опциями
+(см. [раздел 4](docs/R_4.md) руководства).
 
 **Проверка сборки.** Запустите тесты `hello`, `fact`, `test0`…`test5` из папки [tests](tests):
 
 ```sh
-./refalabclg tests/test0
+./bin/refalabb run tests/test0
 ```
 
 > [!TIP]
@@ -187,10 +200,11 @@ $END.
 refalab/
 ├── build_refalab.c  # программа сборки РефалАБ-системы
 ├── src/
+│   ├── builder/  # сборщик РефалАБ-программ refalabb (на РефалАБ)
 │   ├── comp/     # компилятор
 │   └── inter/    # интерпретатор и библиотека
 ├── include/      # заголовочные файлы
-├── tests/        # тестовые примеры (hello, fact, test0..test5)
+├── tests/        # тестовые РефалАБ-программы (hello, fact, test0..test5)
 ├── docs/         # руководство пользователя
 └── history/      # история Рефала и РефалАБ
 ```

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-28
+// 2026-11-29
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -24,9 +24,10 @@
 //              in the startup file of the shell (~/.zshrc, ~/.bashrc or ~/.profile).
 // Result:
 //     bin/refalabc, bin/refalabc_dbg                    - the compilers
+//     bin/refalabb, bin/refalabb_dbg                    - the builders of RefalAB programs (src/builder, written in RefalAB)
 //     lib/librefalab.a, lib/librefalab_dbg.a            - the libraries
 //     lib/obj/refalab_initiator[_dbg].o, lib/obj/refalab_debugger[_dbg].o
-// The intermediate objects are in build/<variant>/{comp,inter}.
+// The intermediate objects are in build/<variant>/{comp,inter,builder}.
 // Like the interpreter modules (see xfileio.c), it uses <dirent.h> and mkdir,
 // which clang provides on both platforms. Files and directories are handled
 // by C code, not by shell commands (mkdir -p, cp, rm do not exist in cmd.exe).
@@ -316,18 +317,18 @@ static void build_comp(const variant_t *v)
     free_names(names, n);
 }
 
-// Compile one RefalAB module src/inter/<name>.ref into the object file obj.
+// Compile one RefalAB module <dir>/<name>.ref into the object file obj.
 // This is where the RefalAB modules are compiled:
 //   1. the module is copied to build/<variant>/tmp, because the compiler writes
 //      its .ll and .lst files next to the source and the sources stay clean;
 //   2. the release compiler bin/refalabc translates the copy into LLVM IR (.ll);
-//   3. the option -l," ..." makes the compiler run clang on the .ll with these
+//   3. the option -l,\" ...\" makes the compiler run clang on the .ll with these
 //      arguments: -o <obj> and the flags of the variant, which gives the object;
 //   4. the output of the compiler goes to build/<variant>/<name>.log.
-static void compile_ref(const variant_t *v, const char *name, const char *obj)
+static void compile_ref(const variant_t *v, const char *dir, const char *name, const char *obj)
 {
     char src[512], tmp[512], cmd[CMD_SIZE];
-    snprintf(src, sizeof src, "src/inter/%s.ref", name);
+    snprintf(src, sizeof src, "%s/%s.ref", dir, name);
     snprintf(tmp, sizeof tmp, "build/%s/tmp/%s.ref", v->name, name);
     copy_file(src, tmp);
     snprintf(cmd, sizeof cmd, "bin/refalabc" EXE " build/%s/tmp/%s -l,\"-o %s %s\" > build/%s/%s.log", v->name, name,
@@ -396,7 +397,7 @@ static void build_inter(const variant_t *v)
         time_t dep = mtime(src) > cmp_time ? mtime(src) : cmp_time;
         if (stale(obj, dep))
         {
-            compile_ref(v, rnames[i], obj);
+            compile_ref(v, "src/inter", rnames[i], obj);
             rebuilt = 1;
         }
         if (mtime(obj) > newest_obj)
@@ -412,6 +413,59 @@ static void build_inter(const variant_t *v)
         run(ar);
     }
     free_names(cnames, nc);
+    free_names(rnames, nr);
+}
+
+// Build the builder of RefalAB programs bin/refalabb[_dbg]: it is a RefalAB program (the modules
+// src/builder/*.ref), so it is compiled like the RefalAB modules of the interpreter and linked
+// with the standard initiator and the library of the variant. The builder itself is not used
+// to build the RefalAB system, only to build the programs of the users.
+static void build_builder(const variant_t *v)
+{
+    char *rnames[MAX_FILES];
+    char objdir[128], obj[512], src[512], exe[128], init[128], lib[128], link[CMD_SIZE];
+    time_t cmp_time = mtime("bin/refalabc" EXE), newest_obj = 0;
+    int rebuilt = 0; // some object was compiled by this run
+    int nr = list_files("src/builder", ".ref", rnames);
+
+    printf("=== Building builder (%s) ===\n", v->name);
+    snprintf(objdir, sizeof objdir, "build/%s/builder", v->name);
+    make_dir(objdir);
+    snprintf(src, sizeof src, "build/%s/tmp", v->name); // the temporary copies of the .ref modules
+    make_dir(src);
+    make_dir("bin");
+    snprintf(exe, sizeof exe, "bin/refalabb%s" EXE, v->suffix);
+    snprintf(init, sizeof init, "lib/obj/refalab_initiator%s.o", v->suffix);
+    snprintf(lib, sizeof lib, "lib/librefalab%s.a", v->suffix);
+    snprintf(link, sizeof link, "clang %s-o %s", PLATFORM_LFLAGS, exe);
+    for (int i = 0; i < nr; i++)
+    {
+        rnames[i][strlen(rnames[i]) - 4] = '\0'; // drop ".ref"
+        snprintf(obj, sizeof obj, "%s/%s.o", objdir, rnames[i]);
+        snprintf(src, sizeof src, "src/builder/%s.ref", rnames[i]);
+        time_t dep = mtime(src) > cmp_time ? mtime(src) : cmp_time;
+        if (stale(obj, dep))
+        {
+            compile_ref(v, "src/builder", rnames[i], obj);
+            rebuilt = 1;
+        }
+        if (mtime(obj) > newest_obj)
+            newest_obj = mtime(obj);
+        strncat(link, " ", sizeof link - strlen(link) - 1);
+        strncat(link, obj, sizeof link - strlen(link) - 1);
+    }
+    // Link when an object was compiled by this run, or the objects, the initiator or the library are newer than the builder.
+    if (mtime(init) > newest_obj)
+        newest_obj = mtime(init);
+    if (mtime(lib) > newest_obj)
+        newest_obj = mtime(lib);
+    if (rebuilt || stale(exe, newest_obj))
+    {
+        char tail[CMD_SIZE];
+        snprintf(tail, sizeof tail, " %s -Llib -lrefalab%s", init, v->suffix);
+        strncat(link, tail, sizeof link - strlen(link) - 1);
+        run(link);
+    }
     free_names(rnames, nr);
 }
 
@@ -869,6 +923,8 @@ int main(int argc, char *argv[])
         build_comp(&variants[0]); // the debug-only build still needs the release compiler for the .ref modules
     for (int i = first; i <= last; i++)
         build_inter(&variants[i]);
+    for (int i = first; i <= last; i++)
+        build_builder(&variants[i]);
     printf("=======================================================\n");
     printf(" RefalAB build successfully completed!\n");
     printf("=======================================================\n");

@@ -1,0 +1,809 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-11-29
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb: the builder of RefalAB programs, written in RefalAB.
+// It compiles the modules of a program, links them with the RefalAB library and runs the result.
+// It finds the RefalAB system (the compilers, the library, the headers) by the place of its own
+// executable (bin/refalabb), so no environment variables are needed.
+//
+// Usage:  refalabb [command] [options] [directory] [-- arguments of the program]
+//   commands:  build (default), run, debugger, clean
+//   options:   --release (default), --debug, --verbose, --help
+//
+// The directory of a program (the default is the current one):
+//   refalab.prj        the manifest: data, a list of entries (Key atom ...), see LoadProject
+//   src/               the sources: M.ref (RefalAB modules), M.c (modules of primary functions)
+//   build/<mode>/      generated: copies of the modules, listings, logs, objects (<mode> is release or debug)
+//   bin/               generated: the executables
+$START REFALABB;
+
+$ENTRY Go;
+$EXTERN ArgList, Arg, Platform, Directory_Separator, Is_Directory_Separator, Path_Separator;
+$EXTERN Get_Env, Load_File, Save_File, Exist_File, Exist_Dir, Make_Dir, Clear_Dir, Remove_Dir, System;
+$EXTERN Prouts, Exit, Lower;
+$EXTERN Br, Cp, Rp;
+$EXTERN True, False, NULL, Feof, Ferror, Windows, POSIX;
+
+// The labels of the builder: the commands, the modes, the kinds of the program, the switches and the tokens.
+$EMPTY NONE, BUILD, RUN, DEBUGGER, CLEAN, RELEASE, DEBUG, PROGRAM, ON, OFF, HELP, ERROR, OPEN, CLOSE, BAD;
+
+// ***************************************************************************
+// The command line
+// ***************************************************************************
+
+$FUNC Go
+{
+    = <Dispatch <ParseArgs (NONE) (RELEASE) () () (OFF) <ArgList>>>;
+}
+
+// The state: (command) (mode) (directory) (arguments of the program) (verbose); then the rest of the arguments.
+// The result: HELP, ERROR e.Message or s.Command s.Mode (e.Dir) (e.ProgramArguments) s.Verbose.
+$FUNC ParseArgs
+{
+    (s.C) (s.M) (e.D) (e.P) (s.V) = <Done s.C s.M (e.D) (e.P) s.V>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('--') e.R = <Done s.C s.M (e.D) (<ProgArgs e.R>) s.V>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('--debug') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('-d') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('--release') e.R = <ParseArgs (s.C) (RELEASE) (e.D) (e.P) (s.V) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('-r') e.R = <ParseArgs (s.C) (RELEASE) (e.D) (e.P) (s.V) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('--verbose') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('-v') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('--help') e.R = HELP;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('-h') e.R = HELP;
+    (NONE) (s.M) (e.D) (e.P) (s.V) ('build') e.R = <ParseArgs (BUILD) (s.M) (e.D) (e.P) (s.V) e.R>;
+    (NONE) (s.M) (e.D) (e.P) (s.V) ('run') e.R = <ParseArgs (RUN) (s.M) (e.D) (e.P) (s.V) e.R>;
+    (NONE) (s.M) (e.D) (e.P) (s.V) ('debugger') e.R = <ParseArgs (DEBUGGER) (s.M) (e.D) (e.P) (s.V) e.R>;
+    (NONE) (s.M) (e.D) (e.P) (s.V) ('clean') e.R = <ParseArgs (CLEAN) (s.M) (e.D) (e.P) (s.V) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) ('-' e.O) e.R = ERROR 'unknown option: -' e.O;
+    (s.C) (s.M) () (e.P) (s.V) (e.X) e.R = <ParseArgs (s.C) (s.M) (e.X) (e.P) (s.V) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (e.X) e.R = ERROR 'too many arguments: ' e.X;
+}
+
+// The arguments after "--" are passed to the program as one string; an argument with spaces is quoted.
+$FUNC ProgArgs
+{
+    = ;
+    (e.A) e.R = ' ' <Quote e.A> <ProgArgs e.R>;
+}
+
+$FUNC Quote
+{
+    e.A ' ' e.B = '"' e.A ' ' e.B '"';
+    e.A = e.A;
+}
+
+// Defaults: the command is build, the directory is the current one.
+$FUNC Done
+{
+    NONE s.M (e.D) (e.P) s.V = <Done BUILD s.M (e.D) (e.P) s.V>;
+    s.C s.M () (e.P) s.V = <Done s.C s.M ('.') (e.P) s.V>;
+    s.C s.M (e.D) (e.P) s.V = s.C s.M (<StripTrail e.D>) (e.P) s.V;
+}
+
+$FUNC Dispatch
+{
+    HELP = <Usage>;
+    ERROR e.M = <Fail e.M>;
+    s.C s.M (e.D) (e.P) s.V = <Setup s.M (e.D) s.V> <Command s.C (e.P)>;
+}
+
+$FUNC Usage
+{
+    =
+        <Prouts 'refalabb: the builder of RefalAB programs'>
+        <Prouts ' '>
+        <Prouts 'Usage: refalabb [command] [options] [directory] [-- arguments of the program]'>
+        <Prouts ' '>
+        <Prouts 'Commands:'>
+        <Prouts '  build      compile the modules and link the program (the default)'>
+        <Prouts '  run        build and run the program'>
+        <Prouts '  debugger   build the program with the debugger initiator and run it'>
+        <Prouts '  clean      remove the directories build and bin of the program'>
+        <Prouts ' '>
+        <Prouts 'Options:'>
+        <Prouts '  --release  optimized program (the default); the files are in build/release'>
+        <Prouts '  --debug    program in the debug mode (no optimization, debug information, trace); build/debug'>
+        <Prouts '  --verbose  print the commands that refalabb executes'>
+        <Prouts '  --help     print this text'>
+        <Prouts ' '>
+        <Prouts 'The directory (the default is the current one) must have the manifest refalab.prj and the folder src.'>
+        <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger adds _debugger.'>;
+}
+
+$FUNC Fail
+{
+    e.M = <Prouts 'refalabb: error: ' e.M> <Exit 1>;
+}
+
+// ***************************************************************************
+// Paths
+// ***************************************************************************
+
+$FUNC Sep
+{
+    = <Directory_Separator>;
+}
+
+// <Path (e.A) (e.B) ...> - the parts of a path joined with the directory separator.
+$FUNC Path
+{
+    (e.A) = e.A;
+    (e.A) e.R = e.A <Sep> <Path e.R>;
+}
+
+// Removes the trailing directory separators (but not the only character).
+$FUNC StripTrail
+{
+    e.X s.S = <StripTrail1 <Is_Directory_Separator s.S> (e.X) s.S>;
+    e.X = e.X;
+}
+
+$FUNC StripTrail1
+{
+    True () s.S = s.S;
+    True (e.X) s.S = <StripTrail e.X>;
+    False (e.X) s.S = e.X s.S;
+}
+
+// The directory part of a path (without the last separator); empty if the path has no separator.
+$FUNC DirName
+{
+    e.P = <Dn1 () () e.P>;
+}
+
+$FUNC Dn1
+{
+    (e.D) (e.C) = <DirTrim e.D>;
+    (e.D) (e.C) s.S e.R = <Dn2 <Is_Directory_Separator s.S> (e.D) (e.C) s.S e.R>;
+}
+
+$FUNC Dn2
+{
+    True (e.D) (e.C) s.S e.R = <Dn1 (e.D e.C s.S) () e.R>;
+    False (e.D) (e.C) s.S e.R = <Dn1 (e.D) (e.C s.S) e.R>;
+}
+
+// e.D ends with a separator or is empty: removes the separator, the root directory stays as it is.
+$FUNC DirTrim
+{
+    = ;
+    s.A = s.A;
+    e.X s.S = e.X;
+}
+
+$FUNC HasSep
+{
+    = False;
+    s.C e.R = <HasSep1 <Is_Directory_Separator s.C> e.R>;
+}
+
+$FUNC HasSep1
+{
+    True e.R = True;
+    False e.R = <HasSep e.R>;
+}
+
+// The parent directory of a directory path.
+$FUNC ParentOf
+{
+    = ;
+    '.' = '..';
+    '..' = '..' <Sep> '..';
+    e.D = <ParentOf1 (e.D) <DirName e.D>>;
+}
+
+$FUNC ParentOf1
+{
+    (e.D) = '.';
+    (e.D) e.P = e.P;
+}
+
+// ***************************************************************************
+// The place of the RefalAB system
+// ***************************************************************************
+
+// The root directory of the RefalAB system: the parent of the directory of this executable.
+// If the name of the executable has no directory, the program was found through PATH.
+$FUNC FindRoot
+{
+    = <Root1 <Arg 0>>;
+}
+
+$FUNC Root1
+{
+    e.A = <Root2 <HasSep e.A> e.A>;
+}
+
+$FUNC Root2
+{
+    True e.A = <ParentOf <DirName e.A>>;
+    False e.A = <ParentOf <FindInPath e.A>>;
+}
+
+// The first directory (the current one first on Windows, then the directories of PATH) with the file e.N.
+$FUNC FindInPath
+{
+    e.N = <Scan (e.N) <Candidates>>;
+}
+
+$FUNC Candidates
+{
+    = <Cand1 <Platform> <Get_Env 'PATH'>>;
+}
+
+$FUNC Cand1
+{
+    WINDOWS e.P = ('.') <SplitPath e.P>;
+    POSIX e.P = <SplitPath e.P>;
+}
+
+$FUNC SplitPath
+{
+    NULL = ;
+    = ;
+    e.P = <SplitP1 () e.P>;
+}
+
+$FUNC SplitP1
+{
+    (e.A) = (e.A);
+    (e.A) s.C e.R = <SplitP2 <IsPathSep s.C> (e.A) s.C e.R>;
+}
+
+$FUNC SplitP2
+{
+    True (e.A) s.C e.R = (e.A) <SplitP1 () e.R>;
+    False (e.A) s.C e.R = <SplitP1 (e.A s.C) e.R>;
+}
+
+$FUNC IsPathSep
+{
+    s.C = <IsPathSep1 s.C <Path_Separator>>;
+}
+
+$FUNC IsPathSep1
+{
+    s.A s.A = True;
+    s.A s.B = False;
+}
+
+$FUNC Scan
+{
+    (e.N) = ;
+    (e.N) () e.R = <Scan (e.N) e.R>;
+    (e.N) (e.D) e.R = <Scan1 <Exist_File <Path (e.D) (e.N)>> (e.N) (e.D) e.R>;
+}
+
+$FUNC Scan1
+{
+    True (e.N) (e.D) e.R = e.D;
+    False (e.N) (e.D) e.R = <Scan (e.N) e.R>;
+}
+
+// ***************************************************************************
+// The environment of RefalAB: the values that the scripts used to take from the environment variables
+// ***************************************************************************
+
+// The options of clang for the LLVM IR of a RefalAB module.
+$FUNC LLFlags
+{
+    RELEASE = '-O2 -Wno-override-module';
+    DEBUG = '-O0 -g -Wno-override-module';
+}
+
+// The options of the C compiler for the modules in C (the debug mode defines mdebug).
+$FUNC CFlags
+{
+    RELEASE = '-pipe -Wall -O2' <PosixDefine <Platform>>;
+    DEBUG = '-pipe -Wall -O0 -g -Dmdebug' <PosixDefine <Platform>>;
+}
+
+$FUNC PosixDefine
+{
+    POSIX = ' -DPOSIX';
+    WINDOWS = ;
+}
+
+// The linker options: the initiator (standard or debugger), the library of the mode and the platform options.
+$FUNC LinkFlags
+{
+    s.K =
+        <Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>
+        ' -L' <Path (<Root>) ('lib')>
+        ' -lrefalab' <Suffix>
+        <LinkPlatform <Platform>>;
+}
+
+$FUNC Initiator
+{
+    PROGRAM = 'refalab_initiator';
+    DEBUGGER = 'refalab_debugger';
+}
+
+$FUNC LinkPlatform
+{
+    POSIX = ;
+    WINDOWS = ' -pthread -static';
+}
+
+// ***************************************************************************
+// The settings of the run are in the store: root, mode, proj, verbose, name, mods, cmods
+// ***************************************************************************
+
+$FUNC Root
+{
+    = <Cp 'root'>;
+}
+
+$FUNC Suffix
+{
+    = <Suffix1 <Cp 'mode'>>;
+}
+
+$FUNC Suffix1
+{
+    RELEASE = ;
+    DEBUG = '_dbg';
+}
+
+$FUNC ModeDir
+{
+    = <ModeDir1 <Cp 'mode'>>;
+}
+
+$FUNC ModeDir1
+{
+    RELEASE = 'release';
+    DEBUG = 'debug';
+}
+
+$FUNC ExeExt
+{
+    = <ExeExt1 <Platform>>;
+}
+
+$FUNC ExeExt1
+{
+    POSIX = ;
+    WINDOWS = '.exe';
+}
+
+// A file of the sources of the program.
+$FUNC Src
+{
+    e.F = <Path (<Cp 'proj'>) ('src') (e.F)>;
+}
+
+// A file of the build directory of the current mode.
+$FUNC Out
+{
+    e.F = <Path (<Cp 'proj'>) ('build') (<ModeDir>) (e.F)>;
+}
+
+$FUNC ExeName
+{
+    PROGRAM = <Cp 'name'> <Suffix> <ExeExt>;
+    DEBUGGER = <Cp 'name'> <Suffix> '_debugger' <ExeExt>;
+}
+
+$FUNC ExePath
+{
+    s.K = <Path (<Cp 'proj'>) ('bin') (<ExeName s.K>)>;
+}
+
+// Checks the arguments and the place of the RefalAB system, stores the settings.
+$FUNC Setup
+{
+    s.M (e.D) s.V = <Setup1 (<FindRoot>) s.M (e.D) s.V>;
+}
+
+$FUNC Setup1
+{
+    () s.M (e.D) s.V =
+        <Fail 'cannot find the RefalAB system: run refalabb from the directory bin of RefalAB or through PATH'>;
+    (e.R) s.M (e.D) s.V =
+        <Setup2 <Exist_File <Path (e.R) ('lib') ('librefalab.a')>> (e.R) s.M (e.D) s.V>;
+}
+
+$FUNC Setup2
+{
+    False (e.R) s.M (e.D) s.V = <Fail 'the RefalAB system is not built near ' e.R ' (no lib' <Sep> 'librefalab.a)'>;
+    True (e.R) s.M (e.D) s.V = <Setup3 <NoSpaces e.R e.D> (e.R) s.M (e.D) s.V>;
+}
+
+$FUNC NoSpaces
+{
+    e.A ' ' e.B = False;
+    e.A = True;
+}
+
+$FUNC Setup3
+{
+    False (e.R) s.M (e.D) s.V = <Fail 'spaces in the paths are not supported: ' e.R ' or ' e.D>;
+    True (e.R) s.M (e.D) s.V =
+        <Rp 'root' '=' e.R>
+        <Rp 'mode' '=' s.M>
+        <Rp 'proj' '=' e.D>
+        <Rp 'verbose' '=' s.V>
+        <Setup4 <Exist_Dir e.D> e.D>;
+}
+
+$FUNC Setup4
+{
+    True e.D = ;
+    False e.D = <Fail 'the directory of the program does not exist: ' e.D>;
+}
+
+// ***************************************************************************
+// The manifest refalab.prj: data in the form of RefalAB expressions.
+//     (Name hello)            the name of the program (and of its executable); required
+//     (Modules hello util)    the RefalAB modules: src/hello.ref, src/util.ref (without the extension); required
+//     (CModules prim)         the modules of primary functions in C: src/prim.c; optional
+// An atom is a word without spaces and parentheses or a string in apostrophes; // starts a comment.
+// ***************************************************************************
+
+$FUNC LoadProject
+{
+    = <LoadP1 <Load_File 1 <ManifestPath>>>;
+}
+
+$FUNC ManifestPath
+{
+    = <Path (<Cp 'proj'>) ('refalab.prj')>;
+}
+
+$FUNC LoadP1
+{
+    e.M NULL = <Fail 'cannot read the manifest ' <ManifestPath> ': ' e.M>;
+    e.L Feof = <LoadP2 <Entries <Tok <Flat e.L>>>>;
+    e.L Ferror e.C = <Fail 'error while reading the manifest ' <ManifestPath>>;
+}
+
+// The lines without comments in one string.
+$FUNC Flat
+{
+    = ;
+    (e.L) e.R = <Cut e.L> ' ' <Flat e.R>;
+}
+
+$FUNC Cut
+{
+    e.A '//' e.B = e.A;
+    e.A = e.A;
+}
+
+// The text into the terms: Open, Close and (e.Atom).
+$FUNC Tok
+{
+    = ;
+    ' ' e.R = <Tok e.R>;
+    '\t' e.R = <Tok e.R>;
+    '\r' e.R = <Tok e.R>;
+    '\n' e.R = <Tok e.R>;
+    '(' e.R = Open <Tok e.R>;
+    ')' e.R = Close <Tok e.R>;
+    '\x27' e.R = <TokQ () e.R>;
+    e.R = <TokW () e.R>;
+}
+
+// A string in apostrophes.
+$FUNC TokQ
+{
+    (e.A) = BAD;
+    (e.A) '\x27' e.R = (e.A) <Tok e.R>;
+    (e.A) s.C e.R = <TokQ (e.A s.C) e.R>;
+}
+
+// A word.
+$FUNC TokW
+{
+    (e.A) = (e.A);
+    (e.A) s.C e.R = <TokW1 <IsEnd s.C> (e.A) s.C e.R>;
+}
+
+$FUNC TokW1
+{
+    True (e.A) e.R = (e.A) <Tok e.R>;
+    False (e.A) s.C e.R = <TokW (e.A s.C) e.R>;
+}
+
+$FUNC IsEnd
+{
+    ' ' = True;
+    '\t' = True;
+    '\r' = True;
+    '\n' = True;
+    '(' = True;
+    ')' = True;
+    s._ = False;
+}
+
+// The terms into the entries ((e.Key) (e.Atom) ...); the key is in lower case.
+$FUNC Entries
+{
+    = ;
+    Open e.R = <Entry () e.R>;
+    e.X = BAD;
+}
+
+$FUNC Entry
+{
+    (e.A) Close e.R = (e.A) <Entries e.R>;
+    () (e.W) e.R = <Entry ((<Lower e.W>)) e.R>;
+    (e.A) (e.W) e.R = <Entry (e.A (e.W)) e.R>;
+    (e.A) e.X = BAD;
+}
+
+// The atoms of the entry with the key e.K.
+$FUNC Get
+{
+    (e.K) e.B ((e.K) e.V) e.E = e.V;
+    (e.K) e.B = ;
+}
+
+$FUNC LoadP2
+{
+    e.A BAD e.B = <Fail 'syntax error in the manifest ' <ManifestPath>>;
+    e.E = <LoadP3 (e.E)>;
+}
+
+$FUNC LoadP3
+{
+    (e.E) = <LoadP4 (<Get ('name') e.E>) (<Get ('modules') e.E>) (<Get ('cmodules') e.E>)>;
+}
+
+$FUNC LoadP4
+{
+    () (e.M) (e.C) = <Fail 'the manifest has no (Name ...): ' <ManifestPath>>;
+    ((e.N)) () (e.C) = <Fail 'the manifest has no (Modules ...): ' <ManifestPath>>;
+    ((e.N)) (e.M) (e.C) =
+        <Rp 'name' '=' e.N>
+        <Rp 'mods' '=' e.M>
+        <Rp 'cmods' '=' e.C>;
+    (e.N) (e.M) (e.C) = <Fail 'the name must be one atom: (Name ...) in ' <ManifestPath>>;
+}
+
+// ***************************************************************************
+// The commands
+// ***************************************************************************
+
+$FUNC Command
+{
+    CLEAN (e.P) = <DoClean>;
+    BUILD (e.P) = <DoBuild PROGRAM>;
+    RUN (e.P) = <DoBuild PROGRAM> <Execute PROGRAM e.P>;
+    DEBUGGER (e.P) = <DoBuild DEBUGGER> <Execute DEBUGGER e.P>;
+}
+
+// Executes a command of the operating system, prints it in the verbose mode; the result is the exit code.
+$FUNC Sh
+{
+    e.C = <Sh1 <Cp 'verbose'> e.C>;
+}
+
+$FUNC Sh1
+{
+    ON e.C = <Prouts '    ' e.C> <System e.C>;
+    OFF e.C = <System e.C>;
+}
+
+// Prints the log file of a failed step.
+$FUNC ShowLog
+{
+    e.F = <ShowLog1 <Load_File 2 e.F>>;
+}
+
+$FUNC ShowLog1
+{
+    e.M NULL = ;
+    e.L Feof = <Lines e.L>;
+    e.L Ferror e.C = <Lines e.L>;
+}
+
+$FUNC Lines
+{
+    = ;
+    (e.A) e.R = <Prouts '    ' e.A> <Lines e.R>;
+}
+
+$FUNC Need
+{
+    e.F = <Need1 <Exist_File e.F> e.F>;
+}
+
+$FUNC Need1
+{
+    True e.F = ;
+    False e.F = <Fail 'the file does not exist: ' e.F>;
+}
+
+// Copies a text file, the sources are copied to the build directory because the compiler writes
+// the files .ll and .lst beside the module.
+$FUNC CopyFile
+{
+    (e.From) (e.To) = <Copy1 <Load_File 1 e.From> (e.To) (e.From)>;
+}
+
+$FUNC Copy1
+{
+    e.M NULL (e.To) (e.From) = <Fail 'cannot read ' e.From ': ' e.M>;
+    e.L Feof (e.To) (e.From) = <Copy2 (e.To) <Save_File 1 (e.To) e.L>>;
+    e.L Ferror e.C (e.To) (e.From) = <Fail 'error while reading ' e.From>;
+}
+
+$FUNC Copy2
+{
+    (e.To) = ;
+    (e.To) Feof = ;
+    (e.To) e.X = <Fail 'cannot write ' e.To>;
+}
+
+$FUNC MkDir
+{
+    e.D = <MkDir1 <Exist_Dir e.D> e.D>;
+}
+
+$FUNC MkDir1
+{
+    True e.D = ;
+    False e.D = <MkDir2 (e.D) <Make_Dir e.D>>;
+}
+
+$FUNC MkDir2
+{
+    (e.D) = ;
+    (e.D) e.M = <Fail 'cannot create the directory ' e.D ': ' e.M>;
+}
+
+$FUNC DoBuild
+{
+    s.K =
+        <LoadProject>
+        <MkDir <Path (<Cp 'proj'>) ('build')>>
+        <MkDir <Path (<Cp 'proj'>) ('build') (<ModeDir>)>>
+        <MkDir <Path (<Cp 'proj'>) ('bin')>>
+        <CompileRefs <Cp 'mods'>>
+        <CompileCs <Cp 'cmods'>>
+        <Link s.K>;
+}
+
+$FUNC CompileRefs
+{
+    = ;
+    (e.M) e.R = <CompileRef e.M> <CompileRefs e.R>;
+}
+
+$FUNC CompileRef
+{
+    e.M =
+        <Need <Src e.M '.ref'>>
+        <Prouts '  refalabc  ' e.M '.ref'>
+        <CopyFile (<Src e.M '.ref'>) (<Out e.M '.ref'>)>
+        <CompileRef2 (e.M)
+            <Sh <Path (<Root>) ('bin') ('refalabc')> ' ' <Out e.M>
+                ' -l,"-o ' <Out e.M '.o'> ' ' <LLFlags <Cp 'mode'>> '"'
+                ' > ' <Out e.M '.log'>>>;
+}
+
+$FUNC CompileRef2
+{
+    (e.M) 0 = ;
+    (e.M) e.N = <ShowLog <Out e.M '.log'>> <Fail 'compilation of ' e.M '.ref failed'>;
+}
+
+$FUNC CompileCs
+{
+    = ;
+    (e.M) e.R = <CompileC e.M> <CompileCs e.R>;
+}
+
+$FUNC CompileC
+{
+    e.M =
+        <Need <Src e.M '.c'>>
+        <Prouts '  clang     ' e.M '.c'>
+        <CompileC2 (e.M)
+            <Sh 'clang ' <CFlags <Cp 'mode'>> ' -I' <Path (<Root>) ('include')>
+                ' -c ' <Src e.M '.c'> ' -o ' <Out e.M '.c.o'>
+                ' > ' <Out e.M '.c.log'> ' 2>&1'>>;
+}
+
+$FUNC CompileC2
+{
+    (e.M) 0 = ;
+    (e.M) e.N = <ShowLog <Out e.M '.c.log'>> <Fail 'compilation of ' e.M '.c failed'>;
+}
+
+// The objects of the modules to link.
+$FUNC Objs
+{
+    = <ObjsRef <Cp 'mods'>> <ObjsC <Cp 'cmods'>>;
+}
+
+$FUNC ObjsRef
+{
+    = ;
+    (e.M) e.R = <Out e.M '.o'> ' ' <ObjsRef e.R>;
+}
+
+$FUNC ObjsC
+{
+    = ;
+    (e.M) e.R = <Out e.M '.c.o'> ' ' <ObjsC e.R>;
+}
+
+$FUNC Link
+{
+    s.K =
+        <Prouts '  link      ' <ExePath s.K>>
+        <Link2 <Sh 'clang -o ' <ExePath s.K> ' ' <Objs> <LinkFlags s.K>
+                   ' > ' <Out 'link.log'> ' 2>&1'>>;
+}
+
+$FUNC Link2
+{
+    0 = ;
+    e.N = <ShowLog <Out 'link.log'>> <Fail 'link failed'>;
+}
+
+// Runs the executable of the program; its exit code is the exit code of refalabb.
+$FUNC Execute
+{
+    s.K e.P = <Execute2 <Sh <ExePath s.K> e.P>>;
+}
+
+$FUNC Execute2
+{
+    0 = ;
+    e.N = <Exit e.N>;
+}
+
+// Removes the directories build and bin of the program. Only a directory with the manifest is cleaned,
+// so refalabb never removes the directory bin of the RefalAB system itself.
+$FUNC DoClean
+{
+    = <NeedManifest> <Rm ('build')> <Rm ('bin')>;
+}
+
+$FUNC NeedManifest
+{
+    = <NeedManifest1 <Exist_File <ManifestPath>>>;
+}
+
+$FUNC NeedManifest1
+{
+    True = ;
+    False = <Fail 'no manifest ' <ManifestPath> ': this is not a directory of a RefalAB program, nothing is removed'>;
+}
+
+$FUNC Rm
+{
+    (e.N) = <Rm1 <Path (<Cp 'proj'>) (e.N)>>;
+}
+
+$FUNC Rm1
+{
+    e.D = <Rm2 <Exist_Dir e.D> e.D>;
+}
+
+$FUNC Rm2
+{
+    False e.D = ;
+    True e.D = <Rm3 (e.D) <Clear_Dir e.D>>;
+}
+
+$FUNC Rm3
+{
+    (e.D) = <Rm4 (e.D) <Remove_Dir e.D>>;
+    (e.D) e.M = <Fail 'cannot clear ' e.D ': ' e.M>;
+}
+
+$FUNC Rm4
+{
+    (e.D) = <Prouts '  removed   ' e.D>;
+    (e.D) e.M = <Fail 'cannot remove ' e.D ': ' e.M>;
+}
+
+$END.
