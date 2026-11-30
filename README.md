@@ -68,7 +68,7 @@ Hello World!
 
 > [!NOTE]
 > В Windows сборка выполняется командами `clang build_refalab.c -o build_refalab.exe` и `build_refalab`,
-> запуск примера выглядит так: `refalabclg tests\hello`.
+> запуск примера выглядит так: `bin\refalabb run tests\hello`.
 
 Исходный текст примера (`tests/hello/src/hello.ref`):
 
@@ -143,6 +143,9 @@ hello/
 ```sh
 ./bin/refalabb run tests/test0
 ```
+
+> [!NOTE]
+> В Windows: `bin\refalabb run tests\test0`.
 
 > [!TIP]
 > Завершающие сообщения `Recognition impossible` в `test1`, `test4` и `test5` — штатные: в этих тестах проверяется неотождествление. Для `fact` нужно вводить целые числа; `0` или пустая строка — выход.
