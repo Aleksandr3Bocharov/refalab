@@ -740,14 +740,21 @@ $FUNC Link
 {
     s.K =
         <Prouts '  link      ' <ExePath s.K>>
-        <Link2 <Sh 'clang -o ' <ExePath s.K> ' ' <Objs> <LinkFlags s.K>
-                   ' > ' <Out 'link.log'> ' 2>&1'>>;
+        <Link2 s.K <Sh 'clang -o ' <ExePath s.K> ' ' <Objs> <LinkFlags s.K>
+                   ' > ' <Out <LinkLog s.K>> ' 2>&1'>>;
+}
+
+// The link logs of the program and of its debugger are separate: the build of one does not overwrite the log of the other.
+$FUNC LinkLog
+{
+    PROGRAM = 'link.log';
+    DEBUGGER = 'link_debugger.log';
 }
 
 $FUNC Link2
 {
-    0 = ;
-    e.N = <ShowLog <Out 'link.log'>> <Fail 'link failed'>;
+    s.K 0 = ;
+    s.K e.N = <ShowLog <Out <LinkLog s.K>>> <Fail 'link failed'>;
 }
 
 // Runs the executable of the program; its exit code is the exit code of refalabb.
