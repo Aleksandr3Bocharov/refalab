@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-28
+// 2026-11-30
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file compiler.c  ----------
