@@ -109,7 +109,7 @@ $FUNC Usage
         <Prouts '  --help     print this text'>
         <Prouts ' '>
         <Prouts 'The directory (the default is the current one) must have the manifest refalab.prj and the folder src.'>
-        <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger adds _debugger.'>;
+        <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger is bin/<name>_debugger (release) or bin/<name>_debugger_dbg (debug).'>;
 }
 
 $FUNC Fail
@@ -385,7 +385,7 @@ $FUNC Out
 $FUNC ExeName
 {
     PROGRAM = <Cp 'name'> <Suffix> <ExeExt>;
-    DEBUGGER = <Cp 'name'> <Suffix> '_debugger' <ExeExt>;
+    DEBUGGER = <Cp 'name'> '_debugger' <Suffix> <ExeExt>;
 }
 
 $FUNC ExePath
