@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-29
+// 2026-11-30
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -404,12 +404,14 @@ $FUNC Setup1
     () s.M (e.D) s.V =
         <Fail 'cannot find the RefalAB system: run refalabb from the directory bin of RefalAB or through PATH'>;
     (e.R) s.M (e.D) s.V =
-        <Setup2 <Exist_File <Path (e.R) ('lib') ('librefalab.a')>> (e.R) s.M (e.D) s.V>;
+        <Setup2 <Exist_File <Path (e.R) ('lib') ('librefalab' <Suffix1 s.M> '.a')>> (e.R) s.M (e.D) s.V>;
 }
 
 $FUNC Setup2
 {
-    False (e.R) s.M (e.D) s.V = <Fail 'the RefalAB system is not built near ' e.R ' (no lib' <Sep> 'librefalab.a)'>;
+    False (e.R) s.M (e.D) s.V =
+        <Fail 'the library of the mode is not built: ' <Path (e.R) ('lib') ('librefalab' <Suffix1 s.M> '.a')>
+              '; build it with build_refalab all'>;
     True (e.R) s.M (e.D) s.V = <Setup3 <NoSpaces e.R e.D> (e.R) s.M (e.D) s.V>;
 }
 

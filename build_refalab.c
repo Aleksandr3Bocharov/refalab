@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-29
+// 2026-11-30
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -9,13 +9,14 @@
 // or scripts. Build and run it with one command:
 //     POSIX:   clang -DPOSIX build_refalab.c -o build_refalab && ./build_refalab
 //     Windows: clang build_refalab.c -o build_refalab.exe && build_refalab.exe
+// Only the release variant is built by default.
 // As everywhere in RefalAB, the directive POSIX selects the POSIX environment;
 // without it the Windows environment is assumed.
 // Usage:
-//     build_refalab            - build the release and the debug variants
-//     build_refalab release    - build the release variant only
-//     build_refalab debug      - build the debug variant only (-Dmdebug)
+//     build_refalab            - build the release variant
+//     build_refalab all        - build the release and the debug variants (-Dmdebug)
 //     build_refalab clean      - remove build/, bin/ and lib/ and remove bin/ from PATH
+//     build_refalab help       - print this usage
 // After a successful build it offers to add the directory bin to the PATH of
 // the user; "clean" removes it from PATH without asking.
 //     Windows: the user variable Path in the registry (HKCU\Environment), the added directory
@@ -27,6 +28,7 @@
 //     bin/refalabb, bin/refalabb_dbg                    - the builders of RefalAB programs (src/builder, written in RefalAB)
 //     lib/librefalab.a, lib/librefalab_dbg.a            - the libraries
 //     lib/obj/refalab_initiator[_dbg].o, lib/obj/refalab_debugger[_dbg].o
+// The files with the suffix _dbg belong to the debug variant: "all" builds them.
 // The intermediate objects are in build/<variant>/{comp,inter,builder}.
 // Like the interpreter modules (see xfileio.c), it uses <dirent.h> and mkdir,
 // which clang provides on both platforms. Files and directories are handled
@@ -886,12 +888,31 @@ static void offer_path(void)
     printf("Done. Open a new terminal for the change to take effect.\n");
 }
 
+static void usage(FILE *f)
+{
+    fprintf(f, "usage: build_refalab [command]\n"
+               "  (none)   build the release variant\n"
+               "  all      build the release and the debug variants\n"
+               "  clean    remove build, bin and lib and remove bin from PATH\n"
+               "  help     print this text\n");
+}
+
 int main(int argc, char *argv[])
 {
-    int first = 0, last = 1;
+    int last = 0; // the last variant to build: 0 - release, 1 - debug (the release one is always built)
+    if (argc > 2)
+    {
+        usage(stderr);
+        return 2;
+    }
     if (argc > 1)
     {
-        if (strcmp(argv[1], "clean") == 0)
+        if (strcmp(argv[1], "help") == 0 || strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)
+        {
+            usage(stdout);
+            return 0;
+        }
+        else if (strcmp(argv[1], "clean") == 0)
         {
             printf("=== Cleaning build artifacts ===\n");
             remove_tree("build");
@@ -906,24 +927,20 @@ int main(int argc, char *argv[])
                 printf("%s is not in PATH, nothing to remove from it.\n", dir);
             return 0;
         }
-        else if (strcmp(argv[1], "release") == 0)
-            last = 0;
-        else if (strcmp(argv[1], "debug") == 0)
-            first = 1;
+        else if (strcmp(argv[1], "all") == 0)
+            last = 1;
         else
         {
-            fprintf(stderr, "usage: %s [release|debug|clean]\n", argv[0]);
+            usage(stderr);
             return 2;
         }
     }
     detect_clang();
-    for (int i = first; i <= last; i++)
+    for (int i = 0; i <= last; i++)
         build_comp(&variants[i]);
-    if (first == 1)
-        build_comp(&variants[0]); // the debug-only build still needs the release compiler for the .ref modules
-    for (int i = first; i <= last; i++)
+    for (int i = 0; i <= last; i++)
         build_inter(&variants[i]);
-    for (int i = first; i <= last; i++)
+    for (int i = 0; i <= last; i++)
         build_builder(&variants[i]);
     printf("=======================================================\n");
     printf(" RefalAB build successfully completed!\n");
