@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-30
+// 2026-12-03
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -10,7 +10,7 @@
 //
 // Usage:  refalabb [command] [options] [directory] [-- arguments of the program]
 //   commands:  build (default), run, debugger, clean
-//   options:   --release (default), --debug, --verbose, --help
+//   options:   --debug (-d), --verbose (-v), --help (-h); the default mode is release
 //
 // The directory of a program (the default is the current one):
 //   refalab.prj        the manifest: data, a list of entries (Key atom ...), see LoadProject
@@ -25,6 +25,7 @@ $EXTERN Get_Env, Load_File, Save_File, Exist_File, Exist_Dir, Make_Dir, Clear_Di
 $EXTERN Prouts, Exit, Lower;
 $EXTERN Br, Cp, Rp;
 $EXTERN True, False, NULL, Feof, Ferror, Windows, POSIX;
+$EXTERN White_Spaces, EOF; // the specifiers of the library: the white spaces and the labels Feof and Ferror
 
 // The labels of the builder: the commands, the modes, the kinds of the program, the switches and the tokens.
 $EMPTY NONE, BUILD, RUN, DEBUGGER, CLEAN, RELEASE, DEBUG, PROGRAM, ON, OFF, HELP, ERROR, OPEN, CLOSE, BAD;
@@ -46,8 +47,6 @@ $FUNC ParseArgs
     (s.C) (s.M) (e.D) (e.P) (s.V) ('--') e.R = <Done s.C s.M (e.D) (<ProgArgs e.R>) s.V>;
     (s.C) (s.M) (e.D) (e.P) (s.V) ('--debug') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) ('-d') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) ('--release') e.R = <ParseArgs (s.C) (RELEASE) (e.D) (e.P) (s.V) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) ('-r') e.R = <ParseArgs (s.C) (RELEASE) (e.D) (e.P) (s.V) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) ('--verbose') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) ('-v') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) ('--help') e.R = HELP;
@@ -102,14 +101,17 @@ $FUNC Usage
         <Prouts '  debugger   build the program with the debugger initiator and run it'>
         <Prouts '  clean      remove the directories build and bin of the program'>
         <Prouts ' '>
+        <Prouts 'By default the program is built in the release mode (optimization; the files are in build/release).'>
+        <Prouts ' '>
         <Prouts 'Options:'>
-        <Prouts '  --release  optimized program (the default); the files are in build/release'>
-        <Prouts '  --debug    program in the debug mode (no optimization, debug information, trace); build/debug'>
-        <Prouts '  --verbose  print the commands that refalabb executes'>
-        <Prouts '  --help     print this text'>
+        <Prouts '  -d, --debug    debug mode: no optimization, debug information, trace; the files are in build/debug'>
+        <Prouts '  -v, --verbose  print the commands that refalabb executes'>
+        <Prouts '  -h, --help     print this text'>
         <Prouts ' '>
         <Prouts 'The directory (the default is the current one) must have the manifest refalab.prj and the folder src.'>
-        <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger is bin/<name>_debugger (release) or bin/<name>_debugger_dbg (debug).'>;
+        <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger is bin/<name>_debugger (release) or bin/<name>_debugger_dbg (debug).'>
+        <Prouts ' '>
+        <Prouts 'refalabb finds the RefalAB system by the place of its own executable: it may be started by a path or through PATH.'>;
 }
 
 $FUNC Fail
@@ -480,10 +482,7 @@ $FUNC Cut
 $FUNC Tok
 {
     = ;
-    ' ' e.R = <Tok e.R>;
-    '\t' e.R = <Tok e.R>;
-    '\r' e.R = <Tok e.R>;
-    '\n' e.R = <Tok e.R>;
+    s(:White_Spaces:).W e.R = <Tok e.R>;
     '(' e.R = Open <Tok e.R>;
     ')' e.R = Close <Tok e.R>;
     '\x27' e.R = <TokQ () e.R>;
@@ -513,10 +512,7 @@ $FUNC TokW1
 
 $FUNC IsEnd
 {
-    ' ' = True;
-    '\t' = True;
-    '\r' = True;
-    '\n' = True;
+    s(:White_Spaces:)._ = True;
     '(' = True;
     ')' = True;
     s._ = False;
@@ -600,8 +596,7 @@ $FUNC ShowLog
 $FUNC ShowLog1
 {
     e.M NULL = ;
-    e.L Feof = <Lines e.L>;
-    e.L Ferror e.C = <Lines e.L>;
+    e.L s(:EOF:).R e.C = <Lines e.L>;
 }
 
 $FUNC Lines

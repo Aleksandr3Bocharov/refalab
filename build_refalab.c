@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-30
+// 2026-12-03
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -16,7 +16,7 @@
 //     build_refalab            - build the release variant
 //     build_refalab all        - build the release and the debug variants (-Dmdebug)
 //     build_refalab clean      - remove build/, bin/ and lib/ and remove bin/ from PATH
-//     build_refalab help       - print this usage
+//     build_refalab help       - print this usage (also: -h, --help)
 // After a successful build it offers to add the directory bin to the PATH of
 // the user; "clean" removes it from PATH without asking.
 //     Windows: the user variable Path in the registry (HKCU\Environment), the added directory
@@ -894,7 +894,7 @@ static void usage(FILE *f)
                "  (none)   build the release variant\n"
                "  all      build the release and the debug variants\n"
                "  clean    remove build, bin and lib and remove bin from PATH\n"
-               "  help     print this text\n");
+               "  help     print this text (also: -h, --help)\n");
 }
 
 int main(int argc, char *argv[])
