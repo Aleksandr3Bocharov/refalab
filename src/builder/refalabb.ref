@@ -30,6 +30,9 @@ $EXTERN White_Spaces, EOF; // the specifiers of the library: the white spaces an
 // The labels of the builder: the commands, the modes, the kinds of the program, the switches and the tokens.
 $EMPTY NONE, BUILD, RUN, DEBUGGER, CLEAN, RELEASE, DEBUG, PROGRAM, ON, OFF, HELP, ERROR, OPEN, CLOSE, BAD;
 
+// The symbols that end a word of the manifest: the white spaces and the parentheses.
+$SPEC Word_End :White_Spaces: '()';
+
 // ***************************************************************************
 // The command line
 // ***************************************************************************
@@ -501,21 +504,8 @@ $FUNC TokQ
 $FUNC TokW
 {
     (e.A) = (e.A);
-    (e.A) s.C e.R = <TokW1 <IsEnd s.C> (e.A) s.C e.R>;
-}
-
-$FUNC TokW1
-{
-    True (e.A) e.R = (e.A) <Tok e.R>;
-    False (e.A) s.C e.R = <TokW (e.A s.C) e.R>;
-}
-
-$FUNC IsEnd
-{
-    s(:White_Spaces:)._ = True;
-    '(' = True;
-    ')' = True;
-    s._ = False;
+    (e.A) s(:Word_End:).D e.R = (e.A) <Tok s.D e.R>;
+    (e.A) s.C e.R = <TokW (e.A s.C) e.R>;
 }
 
 // The terms into the entries ((e.Key) (e.Atom) ...); the key is in lower case.
