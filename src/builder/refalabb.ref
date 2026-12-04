@@ -94,9 +94,9 @@ $FUNC Dispatch
 $FUNC Usage
 {
     =
-        <Prouts 'refalabb: the builder of RefalAB programs'>
+        <Prouts <ProgName> ': the builder of RefalAB programs'>
         <Prouts ' '>
-        <Prouts 'Usage: refalabb [command] [options] [directory] [-- arguments of the program]'>
+        <Prouts 'Usage: ' <ProgName> ' [command] [options] [directory] [-- arguments of the program]'>
         <Prouts ' '>
         <Prouts 'Commands:'>
         <Prouts '  build      compile the modules and link the program (the default)'>
@@ -108,18 +108,52 @@ $FUNC Usage
         <Prouts ' '>
         <Prouts 'Options:'>
         <Prouts '  -d, --debug    debug mode: no optimization, debug information, trace; the files are in build/debug'>
-        <Prouts '  -v, --verbose  print the commands that refalabb executes'>
+        <Prouts '  -v, --verbose  print the commands that ' <ProgName> ' executes'>
         <Prouts '  -h, --help     print this text'>
         <Prouts ' '>
         <Prouts 'The directory (the default is the current one) must have the manifest refalab.prj and the folder src.'>
         <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger is bin/<name>_debugger (release) or bin/<name>_debugger_dbg (debug).'>
         <Prouts ' '>
-        <Prouts 'refalabb finds the RefalAB system by the place of its own executable: it may be started by a path or through PATH.'>;
+        <Prouts <ProgName> ' finds the RefalAB system by the place of its own executable: it may be started by a path or through PATH.'>;
+}
+
+// The name of this program (refalabb or refalabb_dbg): the name of the executable without the directory and ".exe".
+$FUNC ProgName
+{
+    = <StripExe <BaseName <Arg 0>>>;
+}
+
+$FUNC BaseName
+{
+    e.P = <Bn1 () e.P>;
+}
+
+$FUNC Bn1
+{
+    (e.C) = e.C;
+    (e.C) s.S e.R = <Bn2 <Is_Directory_Separator s.S> (e.C) s.S e.R>;
+}
+
+$FUNC Bn2
+{
+    True (e.C) s.S e.R = <Bn1 () e.R>;
+    False (e.C) s.S e.R = <Bn1 (e.C s.S) e.R>;
+}
+
+$FUNC StripExe
+{
+    e.N = <StripExe1 (<Lower e.N>) e.N>;
+}
+
+$FUNC StripExe1
+{
+    (e.L '.exe') e.N s.A s.B s.C s.D = e.N;
+    (e.L) e.N = e.N;
 }
 
 $FUNC Fail
 {
-    e.M = <Prouts 'refalabb: error: ' e.M> <Exit 1>;
+    e.M = <Prouts <ProgName> ': error: ' e.M> <Exit 1>;
 }
 
 // ***************************************************************************
