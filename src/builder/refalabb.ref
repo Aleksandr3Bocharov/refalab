@@ -115,6 +115,9 @@ $FUNC Usage
         <Prouts ' '>
         <Prouts 'Usage: ' <ProgName> ' [command] [options] [directory] [-- arguments of the program]'>
         <Prouts ' '>
+        <Prouts 'The command, the options and the directory may be in any order, but all of them are before --;'>
+        <Prouts 'everything after -- is passed to the program as it is (including -v, -d and so on).'>
+        <Prouts ' '>
         <Prouts 'Commands:'>
         <Prouts '  build      compile the modules and link the program (the default)'>
         <Prouts '  run        build and run the program'>
@@ -130,6 +133,8 @@ $FUNC Usage
         <Prouts '  -h, --help            print this text'>
         <Prouts ' '>
         <Prouts 'The directory (the default is the current one) must have the manifest (refalab.prj or the file of the option -p) and the folder src.'>
+        <Prouts 'A directory that is named like a command (build, run, debugger, clean) is written with a path: ./build.'>
+        <Prouts 'The option -p takes the next word as the name of the manifest, whatever the word is.'>
         <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger is bin/<name>_debugger (release) or bin/<name>_debugger_dbg (debug).'>
         <Prouts ' '>
         <Prouts <ProgName> ' finds the RefalAB system by the place of its own executable: it may be started by a path or through PATH.'>;
@@ -371,7 +376,14 @@ $FUNC LLRequired
 $FUNC CRequired
 {
     ON = ;
-    OFF = <PosixDefine <Platform>> <DebugDefine <Cp 'mode'>> ' -I' <Path (<Root>) ('include')>;
+    OFF = <PosixDefine <Platform>> <DebugDefine <Cp 'mode'>>;
+}
+
+// The directory of the RefalAB headers is the last of the directories -I (the compiler takes the first header found).
+$FUNC CInclude
+{
+    ON = ;
+    OFF = ' -I' <Path (<Root>) ('include')>;
 }
 
 $FUNC DebugDefine
@@ -526,7 +538,8 @@ $FUNC Setup4
 //     (CModules prim)         the modules of primary functions in C: src/prim.c; optional
 // The options of the compilers and of the linker (optional; a path may be absolute or relative to the directory of
 // the program; the paths must not have spaces):
-//     (IncludeDirs inc)       the directories of header files: -I<dir> for the modules in C
+//     (IncludeDirs inc)       the directories of header files: -I<dir> for the modules in C (in the command: first the directories
+//                             of the module, then of the program, then <RefalAB>/include; the compiler takes the first header found)
 //     (CFlags -DX '-Wextra')  the options of the C compiler
 //     (LLFlags -O1)           the options of clang for the LLVM IR of the RefalAB modules
 //     (LibDirs lib)           the directories of libraries: -L<dir>
@@ -1189,7 +1202,8 @@ $FUNC CompileC
         <Prouts '  clang     ' e.M '.c'>
         <CompileC2 (e.M)
             <Sh 'clang' <Flags <ModOpts ('cflags') (<StdC <Cp 'mode'>>) (e.M '.c')>> <CRequired <ModPlain ('cflags') (e.M '.c')>>
-                <Opts ('-I') <GetAll ('includedirs') <Cp 'prog'>> <GetAll ('includedirs') <ModEntries (e.M '.c') <Cp 'prog'>>>>
+                <Opts ('-I') <GetAll ('includedirs') <ModEntries (e.M '.c') <Cp 'prog'>>> <GetAll ('includedirs') <Cp 'prog'>>>
+                <CInclude <ModPlain ('cflags') (e.M '.c')>>
                 ' -c ' <Src e.M '.c'> ' -o ' <Out e.M '.c.o'>
                 ' > ' <Out e.M '.c.log'> ' 2>&1'>>;
 }
