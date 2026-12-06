@@ -359,16 +359,19 @@ $FUNC StdC
     DEBUG = ('-pipe') ('-Wall') ('-O0') ('-g');
 }
 
-// The options that a manifest cannot remove, because the modules are not compatible with the RefalAB system without them:
-// -Wno-override-module for the LLVM IR; -DPOSIX (on POSIX) and -Dmdebug (in the debug mode) for the modules in C.
+// The options that the modules need for the RefalAB system: -Wno-override-module for the LLVM IR; -DPOSIX (on POSIX),
+// -Dmdebug (in the debug mode) and -I<RefalAB>/include for the modules in C. A manifest removes them only by the word Plain
+// after the sign = (a module that does not use RefalAB); s.Plain is ON or OFF, see PlainOf.
 $FUNC LLRequired
 {
-    = ' -Wno-override-module';
+    ON = ;
+    OFF = ' -Wno-override-module';
 }
 
 $FUNC CRequired
 {
-    = <PosixDefine <Platform>> <DebugDefine <Cp 'mode'>>;
+    ON = ;
+    OFF = <PosixDefine <Platform>> <DebugDefine <Cp 'mode'>> ' -I' <Path (<Root>) ('include')>;
 }
 
 $FUNC DebugDefine
@@ -533,7 +536,10 @@ $FUNC Setup4
 // then the entries of the program, then the entries of the module, in the order of writing. An entry adds its atoms
 // to the options of the layers below. If the first atom of an entry is =, the entry replaces them: everything collected
 // before it is dropped. The sign = is allowed only in CFlags, LLFlags and LFlags. The options that the modules need
-// for the RefalAB system (-DPOSIX, -Dmdebug in the debug mode, -I<RefalAB>/include, -Wno-override-module) are always added.
+// for the RefalAB system (-DPOSIX, -Dmdebug in the debug mode, -I<RefalAB>/include, -Wno-override-module) are added
+// even after =, unless the word Plain is the next atom after =: (CFlags = Plain -Wall -O2). Plain is for a module that
+// does not use RefalAB; it is allowed only after = in CFlags and LLFlags. The last entry with = decides: Plain stays
+// until another entry with = (without Plain) replaces it; the entries that add options do not change it.
 // The sections (Posix ...), (Windows ...), (Release ...) and (Debug ...) contain entries, which are used only on this platform
 // or in this mode; they may be nested one in another and may be in a module:
 //     (Libs raylib m)
@@ -541,7 +547,7 @@ $FUNC Setup4
 //     (Debug (CFlags -fsanitize=address) (LFlags -fsanitize=address))
 // The entry (Module file entries ...) has the options of one module (file is a name with the extension: gui.c or util.ref
 // from Modules or CModules): CFlags and IncludeDirs for a module in C, LLFlags for a RefalAB module.
-//     (Module gui.c (CFlags = -O3 -w) (Windows (CFlags -DWIN_GUI)))
+//     (Module gui.c (CFlags = Plain -Wall -O3) (Windows (CFlags -DWIN_GUI)))
 // An atom is a word without spaces and parentheses or a string in apostrophes; // starts a comment.
 // ***************************************************************************
 
@@ -663,7 +669,12 @@ $FUNC Valid1
 $FUNC Valid2
 {
     True s.C (e.K) (e.I) = <Validate s.C e.I>;
-    False s.C (e.K) (e.I) = <CheckKey <Known s.C e.K> (e.K)> <CheckEq (e.K) <Atoms (e.K) e.I>>;
+    False s.C (e.K) (e.I) = <CheckKey <Known s.C e.K> (e.K)> <Valid3 (e.K) <Atoms (e.K) e.I>>;
+}
+
+$FUNC Valid3
+{
+    (e.K) e.A = <CheckEq (e.K) e.A> <CheckPlain (e.K) e.A>;
 }
 
 $FUNC ValidMod
@@ -808,6 +819,44 @@ $FUNC CheckEq
     (e.K) e.V = ;
 }
 
+// The word Plain is allowed only right after the sign = in CFlags and LLFlags.
+$FUNC CheckPlain
+{
+    (e.K) ('=') (e.A) e.R = <CheckPlain1 <IsPlainAtom e.A> (e.K) (e.A) e.R>;
+    (e.K) e.V = <NoPlain (e.K) e.V>;
+}
+
+$FUNC CheckPlain1
+{
+    ON (e.K) (e.A) e.R = <CheckPlain2 <PlainKey e.K> (e.K)> <NoPlain (e.K) e.R>;
+    OFF (e.K) (e.A) e.R = <NoPlain (e.K) (e.A) e.R>;
+}
+
+$FUNC CheckPlain2
+{
+    True (e.K) = ;
+    False (e.K) = <Fail 'the word Plain is allowed only in CFlags and LLFlags, not in ' e.K ': ' <ManifestPath>>;
+}
+
+$FUNC PlainKey
+{
+    'cflags' = True;
+    'llflags' = True;
+    e.K = False;
+}
+
+$FUNC NoPlain
+{
+    (e.K) = ;
+    (e.K) (e.A) e.R = <NoPlain1 <IsPlainAtom e.A> (e.K)> <NoPlain (e.K) e.R>;
+}
+
+$FUNC NoPlain1
+{
+    OFF (e.K) = ;
+    ON (e.K) = <Fail 'the word Plain is allowed only right after the sign = in CFlags and LLFlags: ' e.K ': ' <ManifestPath>>;
+}
+
 $FUNC CheckEq1
 {
     True (e.K) = ;
@@ -886,9 +935,53 @@ $FUNC CheckModKey
 $FUNC Fold
 {
     (e.K) (e.Cur) = e.Cur;
-    (e.K) (e.Cur) ((e.K) ('=') e.B) e.R = <Fold (e.K) (e.B) e.R>;
+    (e.K) (e.Cur) ((e.K) ('=') e.B) e.R = <Fold (e.K) (<StripPlain e.B>) e.R>;
     (e.K) (e.Cur) ((e.K) e.B) e.R = <Fold (e.K) (e.Cur e.B) e.R>;
     (e.K) (e.Cur) (e.X) e.R = <Fold (e.K) (e.Cur) e.R>;
+}
+
+// The word Plain after the sign =: the options that the modules need for the RefalAB system are not added (see CRequired).
+// The state is that of the last entry with =: it is ON if that entry has Plain; the entries that add options keep it.
+$FUNC PlainOf
+{
+    (e.K) s.P = s.P;
+    (e.K) s.P ((e.K) ('=') e.B) e.R = <PlainOf (e.K) <HasPlain e.B> e.R>;
+    (e.K) s.P (e.X) e.R = <PlainOf (e.K) s.P e.R>;
+}
+
+$FUNC HasPlain
+{
+    = OFF;
+    (e.A) e.R = <IsPlainAtom e.A>;
+}
+
+$FUNC IsPlainAtom
+{
+    e.A = <IsPlainAtom1 <Lower e.A>>;
+}
+
+$FUNC IsPlainAtom1
+{
+    'plain' = ON;
+    e.X = OFF;
+}
+
+$FUNC StripPlain
+{
+    = ;
+    (e.A) e.R = <StripPlain1 <IsPlainAtom e.A> (e.A) e.R>;
+}
+
+$FUNC StripPlain1
+{
+    ON (e.A) e.R = e.R;
+    OFF (e.A) e.R = (e.A) e.R;
+}
+
+// The state of Plain for the options with the key e.K of a module (a file with the extension).
+$FUNC ModPlain
+{
+    (e.K) (e.F) = <PlainOf (e.K) OFF <Cp 'prog'> <ModEntries (e.F) <Cp 'prog'>>>;
 }
 
 // The entries of the module e.F (a file with the extension) in the program e.E.
@@ -1073,7 +1166,7 @@ $FUNC CompileRef
         <CompileRef2 (e.M)
             <Sh <Path (<Root>) ('bin') ('refalabc')> ' ' <Out e.M>
                 ' -l,"-o ' <Out e.M '.o'>
-                <Flags <ModOpts ('llflags') (<StdLL <Cp 'mode'>>) (e.M '.ref')>> <LLRequired> '"'
+                <Flags <ModOpts ('llflags') (<StdLL <Cp 'mode'>>) (e.M '.ref')>> <LLRequired <ModPlain ('llflags') (e.M '.ref')>> '"'
                 ' > ' <Out e.M '.log'>>>;
 }
 
@@ -1095,8 +1188,7 @@ $FUNC CompileC
         <Need <Src e.M '.c'>>
         <Prouts '  clang     ' e.M '.c'>
         <CompileC2 (e.M)
-            <Sh 'clang' <Flags <ModOpts ('cflags') (<StdC <Cp 'mode'>>) (e.M '.c')>> <CRequired>
-                ' -I' <Path (<Root>) ('include')>
+            <Sh 'clang' <Flags <ModOpts ('cflags') (<StdC <Cp 'mode'>>) (e.M '.c')>> <CRequired <ModPlain ('cflags') (e.M '.c')>>
                 <Opts ('-I') <GetAll ('includedirs') <Cp 'prog'>> <GetAll ('includedirs') <ModEntries (e.M '.c') <Cp 'prog'>>>>
                 ' -c ' <Src e.M '.c'> ' -o ' <Out e.M '.c.o'>
                 ' > ' <Out e.M '.c.log'> ' 2>&1'>>;
