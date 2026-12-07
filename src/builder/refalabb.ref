@@ -415,10 +415,14 @@ $FUNC Initiator
     DEBUGGER = 'refalab_debugger';
 }
 
+// The end of the command of the linker. On Windows (MinGW) -Wl,-Bstatic is before -pthread and the default libraries
+// of the compiler, so they, including the threads library (winpthread), are always linked statically, and the executable
+// file does not need their DLLs. The libraries before it are linked as on POSIX: a dynamic library if there is one,
+// otherwise a static one; a library that must be static is written in LFlags between -Wl,-Bstatic and -Wl,-Bdynamic.
 $FUNC LinkPlatform
 {
     POSIX = ;
-    WINDOWS = ' -pthread -static';
+    WINDOWS = ' -Wl,-Bstatic -pthread';
 }
 
 // ***************************************************************************
