@@ -124,7 +124,7 @@ $END.
 
 ```text
 hello/
-├── refalab.prj      # (Name hello) (Modules hello)
+├── refalab.prj      # (Name 'hello') (Modules 'hello')
 └── src/hello.ref
 ```
 

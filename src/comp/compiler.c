@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-03
+// 2026-12-09
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file compiler.c  ----------
@@ -2331,7 +2331,7 @@ static void specifier(void)
 }
 
 // Reads one character of a chain: a plain character or an escape sequence
-// (\\, \n, \t, \v, \r, \f, an octal code \ooo or a hexadecimal code \xhh).
+// (\\, \n, \t, \v, \r, \f, \b, an octal code \ooo or a hexadecimal code \xhh).
 static char get_char_object(void)
 {
     char symbol = get_current_char();
@@ -2358,6 +2358,9 @@ static char get_char_object(void)
             break;
         case 'f':
             symbol = '\014';
+            break;
+        case 'b':
+            symbol = '\010';
             break;
         case '0':
             next_char();

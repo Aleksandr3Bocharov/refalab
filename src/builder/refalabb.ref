@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-05
+// 2026-12-09
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -23,18 +23,24 @@ $START REFALABB;
 $ENTRY Go;
 $EXTERN ArgList, Arg, Platform, Directory_Separator, Is_Directory_Separator, Path_Separator;
 $EXTERN Get_Env, Load_File, Save_File, Exist_File, Exist_Dir, Make_Dir, Clear_Dir, Remove_Dir, System;
-$EXTERN Prouts, Exit, Lower;
+$EXTERN Prouts, Exit, Lower, Chr, Add, Sub, Mul;
 $EXTERN Br, Cp, Rp;
 $EXTERN True, False, NULL, Feof, Ferror, Windows, POSIX;
 $EXTERN White_Spaces, EOF; // the specifiers of the library: the white spaces and the labels Feof and Ferror
 
 // The labels of the builder: the commands, the modes, the kinds of the program, the switches and the tokens.
 $EMPTY NONE, BUILD, RUN, DEBUGGER, CLEAN, RELEASE, DEBUG, PROGRAM, ON, OFF, HELP, ERROR, OPEN, CLOSE, BAD;
-// The labels of the tree of the manifest: an entry, an atom, the entries of one module and the kinds of a module.
-$EMPTY ENTRY, ATOM, MOD, REFMOD, CMOD, PROG, MODC;
+// The labels of the tree of the manifest: an entry, a key or a word without apostrophes (KEY), a string in apostrophes (ATOM),
+// the terms of the text (WORD, STR), the sign = (EQ), the word Plain (PLAIN), the entries of one module and the kinds of a module.
+$EMPTY ENTRY, KEY, ATOM, WORD, STR, EQ, PLAIN, MOD, REFMOD, CMOD, PROG, MODC;
 
 // The symbols that end a word of the manifest: the white spaces and the parentheses.
 $SPEC Word_End :White_Spaces: '()';
+// The characters of a string of the manifest: the control characters (codes 0..31), the letters of the escapes that give
+// them (as in a RefalAB program: \n \t \v \r \f \b) and the digits of the octal codes.
+$SPEC Control ['\0'..'\x1f'];
+$SPEC EscControl 'ntvrfb';
+$SPEC Octal '01234567';
 
 // ***************************************************************************
 // The command line
@@ -537,35 +543,42 @@ $FUNC Setup4
 
 // ***************************************************************************
 // The manifest refalab.prj: data in the form of RefalAB expressions, a list of entries (Key atom ...).
-//     (Name hello)            the name of the program (and of its executable); required
-//     (Modules hello util)    the RefalAB modules: src/hello.ref, src/util.ref (without the extension); required
-//     (CModules prim)         the modules of primary functions in C: src/prim.c; optional
+// Only the keys of the entries, the names of the sections, the sign = and the word Plain are written as words, without
+// apostrophes. Every other atom (a name, a file, a path, an option, a library) is a string in apostrophes.
+//     (Name 'hello')           the name of the program (and of its executable); required
+//     (Modules 'hello' 'util') the RefalAB modules: src/hello.ref, src/util.ref (without the extension); required
+//     (CModules 'prim')        the modules of primary functions in C: src/prim.c; optional
 // The options of the compilers and of the linker (optional; a path may be absolute or relative to the directory of
 // the program; the paths must not have spaces):
-//     (IncludeDirs inc)       the directories of header files: -I<dir> for the modules in C (in the command: first the directories
-//                             of the module, then of the program, then <RefalAB>/include; the compiler takes the first header found)
-//     (CFlags -DX '-Wextra')  the options of the C compiler
-//     (LLFlags -O1)           the options of clang for the LLVM IR of the RefalAB modules
-//     (LibDirs lib)           the directories of libraries: -L<dir>
-//     (Libs raylib m)         the libraries: -lraylib -lm (they are put after the objects and after the RefalAB library)
-//     (LFlags -fuse-ld=lld)   the options of the linker
+//     (IncludeDirs 'inc')      the directories of header files: -I<dir> for the modules in C (in the command: first the directories
+//                              of the module, then of the program, then <RefalAB>/include; the compiler takes the first header found)
+//     (CFlags '-DX' '-Wextra') the options of the C compiler
+//     (LLFlags '-O1')          the options of clang for the LLVM IR of the RefalAB modules
+//     (LibDirs 'lib')          the directories of libraries: -L<dir>
+//     (Libs 'raylib' 'm')      the libraries: -lraylib -lm (they are put after the objects and after the RefalAB library)
+//     (LFlags '-fuse-ld=lld')  the options of the linker
 // The options are collected in layers: the standard options of the mode (CFlags: -pipe -Wall -O2; LLFlags: -O2),
 // then the entries of the program, then the entries of the module, in the order of writing. An entry adds its atoms
-// to the options of the layers below. If the first atom of an entry is =, the entry replaces them: everything collected
-// before it is dropped. The sign = is allowed only in CFlags, LLFlags and LFlags. The options that the modules need
+// to the options of the layers below. If the first atom of an entry is the sign =, the entry replaces them: everything collected
+// before it is dropped. The sign = is allowed only as the first atom in CFlags, LLFlags and LFlags. The options that the modules need
 // for the RefalAB system (-DPOSIX, -Dmdebug in the debug mode, -I<RefalAB>/include, -Wno-override-module) are added
-// even after =, unless the word Plain is the next atom after =: (CFlags = Plain -Wall -O2). Plain is for a module that
+// even after =, unless the word Plain is the next atom after =: (CFlags = Plain '-Wall' '-O2'). Plain is for a module that
 // does not use RefalAB; it is allowed only after = in CFlags and LLFlags. The last entry with = decides: Plain stays
 // until another entry with = (without Plain) replaces it; the entries that add options do not change it.
 // The sections (Posix ...), (Windows ...), (Release ...) and (Debug ...) contain entries, which are used only on this platform
 // or in this mode; they may be nested one in another and may be in a module:
-//     (Libs raylib m)
-//     (Windows (Libs opengl32 gdi32 winmm) (LibDirs F:\raylib\lib))
-//     (Debug (CFlags -fsanitize=address) (LFlags -fsanitize=address))
-// The entry (Module file entries ...) has the options of one module (file is a name with the extension: gui.c or util.ref
+//     (Libs 'raylib' 'm')
+//     (Windows (Libs 'opengl32' 'gdi32' 'winmm') (LibDirs 'F:\\raylib\\lib'))
+//     (Debug (CFlags '-fsanitize=address') (LFlags '-fsanitize=address'))
+// The entry (Module 'file' entries ...) has the options of one module ('file' is a name with the extension: 'gui.c' or 'util.ref'
 // from Modules or CModules): CFlags and IncludeDirs for a module in C, LLFlags for a RefalAB module.
-//     (Module gui.c (CFlags = Plain -Wall -O3) (Windows (CFlags -DWIN_GUI)))
-// An atom is a word without spaces and parentheses or a string in apostrophes; // starts a comment.
+//     (Module 'gui.c' (CFlags = Plain '-Wall' '-O3') (Windows (CFlags '-DWIN_GUI')))
+// A string in apostrophes is written as in a RefalAB program: '' (two apostrophes) inside a string or alone is the apostrophe
+// character (alone it is one character, '''' are two), \\ is one backslash (in a Windows path write each backslash twice, or use /), \xhh is a character
+// with a hexadecimal code, and any other character after a backslash is itself. An octal code \ooo (up to three
+// digits) is allowed too. The control characters are not allowed (codes 0..31: \n \t \v \r \f \b, and also \0, \x0a or \012). A string must end with an apostrophe in the same line,
+// and after it there must be a white space, a parenthesis or the end of the line. // outside the strings starts a comment;
+// inside a string it is a text.
 // ***************************************************************************
 
 $FUNC LoadProject
@@ -581,84 +594,186 @@ $FUNC ManifestPath
 $FUNC LoadP1
 {
     e.M NULL = <Fail 'cannot read the manifest ' <ManifestPath> ': ' e.M>;
-    e.L Feof = <LoadP2 <Top <Tok <Flat e.L>>>>;
+    e.L Feof = <LoadP2 <Top <TokAll e.L>>>;
     e.L Ferror e.C = <Fail 'error while reading the manifest ' <ManifestPath>>;
 }
 
-// The lines without comments in one string.
-$FUNC Flat
+// The lines into the terms: each line is read separately, so that a string cannot go over the end of a line.
+// The result ends with BAD e.Message if there is a mistake.
+$FUNC TokAll
 {
     = ;
-    (e.L) e.R = <Cut e.L> ' ' <Flat e.R>;
+    (e.L) e.R = <TokAll1 (e.R) <Tok e.L>>;
 }
 
-$FUNC Cut
+$FUNC TokAll1
 {
-    e.A '//' e.B = e.A;
-    e.A = e.A;
+    (e.R) e.T BAD e.M = e.T BAD e.M;
+    (e.R) e.T = e.T <TokAll e.R>;
 }
 
-// The text into the terms: Open, Close and (e.Atom).
+// The text of a line into the terms: Open, Close, (WORD e.Word) and (STR e.String).
 $FUNC Tok
 {
     = ;
     s(:White_Spaces:).W e.R = <Tok e.R>;
+    '//' e.R = ;
     '(' e.R = Open <Tok e.R>;
     ')' e.R = Close <Tok e.R>;
-    '\x27' e.R = <TokQ () e.R>;
+    '\x27' e.R = <TokS () e.R>;
     e.R = <TokW () e.R>;
 }
 
-// A string in apostrophes.
+// A string in apostrophes, after the opening apostrophe; (e.A) is the string collected. As in a RefalAB program, a string
+// that begins with two apostrophes ('') is one apostrophe character, and then the next apostrophe begins the next part of the
+// same string: '''A''B' is 'A'B.
+$FUNC TokS
+{
+    (e.A) = BAD 'a string must end with an apostrophe in the same line';
+    (e.A) '\x27' e.R = <TokS1 (e.A '\x27') e.R>;
+    (e.A) e.R = <TokQ (e.A) e.R>;
+}
+
+$FUNC TokS1
+{
+    (e.A) '\x27' e.R = <TokS (e.A) e.R>;
+    (e.A) e.R = <TokEnd (e.A) e.R>;
+}
+
+// The characters of a string.
 $FUNC TokQ
 {
-    (e.A) = BAD;
-    (e.A) '\x27' e.R = (e.A) <Tok e.R>;
+    (e.A) = BAD 'a string must end with an apostrophe in the same line';
+    (e.A) '\x27\x27' e.R = <TokQ (e.A '\x27') e.R>;
+    (e.A) '\x27' e.R = <TokEnd (e.A) e.R>;
+    (e.A) '\\' e.R = <TokE (e.A) e.R>;
+    (e.A) s(:Control:).C e.R = BAD 'a control character (a code 0..31) is not allowed in a string';
     (e.A) s.C e.R = <TokQ (e.A s.C) e.R>;
 }
 
-// A word.
+// The end of a string: a white space, a parenthesis, a comment or the end of the line must follow.
+$FUNC TokEnd
+{
+    (e.A) = (STR e.A);
+    (e.A) s(:Word_End:).D e.R = (STR e.A) <Tok s.D e.R>;
+    (e.A) '//' e.R = (STR e.A);
+    (e.A) e.R = BAD 'after a string there must be a white space, a parenthesis or the end of the line';
+}
+
+// After a backslash in a string.
+$FUNC TokE
+{
+    (e.A) = BAD 'a string must end with an apostrophe in the same line';
+    (e.A) 'x' e.R = <TokX (e.A) e.R>;
+    (e.A) s(:EscControl:).C e.R = BAD 'a control character (a code 0..31) is not allowed in a string';
+    (e.A) s(:Octal:).D e.R = <TokO (e.A) <HexD s.D> 2 e.R>;
+    (e.A) s.C e.R = <TokQ (e.A s.C) e.R>;
+}
+
+// After a backslash and an octal digit: s.V is the value so far, s.N is how many more octal digits (up to three in all)
+// may follow, as in a RefalAB program; the code is taken modulo 256.
+$FUNC TokO
+{
+    (e.A) s.V 0 e.R = <TokCode (e.A) s.V e.R>;
+    (e.A) s.V s.N s(:Octal:).D e.R = <TokO (e.A) <Add (<Mul (s.V) 8>) <HexD s.D>> <Sub (s.N) 1> e.R>;
+    (e.A) s.V s.N e.R = <TokCode (e.A) s.V e.R>;
+}
+
+// After \x: one or two hexadecimal digits; without a digit it is the character x.
+$FUNC TokX
+{
+    (e.A) = BAD 'a string must end with an apostrophe in the same line';
+    (e.A) s.C e.R = <TokX1 (e.A) s.C <HexD s.C> e.R>;
+}
+
+$FUNC TokX1
+{
+    (e.A) s.C NONE e.R = <TokQ (e.A 'x') s.C e.R>;
+    (e.A) s.C s.H e.R = <TokX2 (e.A) s.H e.R>;
+}
+
+$FUNC TokX2
+{
+    (e.A) s.H = <TokCode (e.A) s.H>;
+    (e.A) s.H s.C e.R = <TokX3 (e.A) s.H s.C <HexD s.C> e.R>;
+}
+
+$FUNC TokX3
+{
+    (e.A) s.H s.C NONE e.R = <TokCode (e.A) s.H s.C e.R>;
+    (e.A) s.H s.C s.L e.R = <TokCode (e.A) <Add (<Mul (s.H) 16>) s.L> e.R>;
+}
+
+$FUNC TokCode
+{
+    (e.A) s.V e.R = <TokCode1 <Chr s.V> (e.A) e.R>;
+}
+
+$FUNC TokCode1
+{
+    s(:Control:).C (e.A) e.R = BAD 'a control character (a code 0..31) is not allowed in a string';
+    s.C (e.A) e.R = <TokQ (e.A s.C) e.R>;
+}
+
+// The value of a hexadecimal digit or NONE.
+$FUNC HexD
+{
+    s.C = <HexD1 <Lower s.C>>;
+}
+
+$FUNC HexD1
+{
+    '0' = 0; '1' = 1; '2' = 2; '3' = 3; '4' = 4; '5' = 5; '6' = 6; '7' = 7; '8' = 8; '9' = 9;
+    'a' = 10; 'b' = 11; 'c' = 12; 'd' = 13; 'e' = 14; 'f' = 15;
+    e.X = NONE;
+}
+
+// A word: a key, a section, the sign = or Plain. It ends before a white space, a parenthesis or //.
 $FUNC TokW
 {
-    (e.A) = (e.A);
-    (e.A) s(:Word_End:).D e.R = (e.A) <Tok s.D e.R>;
+    (e.A) = (WORD e.A);
+    (e.A) s(:Word_End:).D e.R = (WORD e.A) <Tok s.D e.R>;
+    (e.A) '//' e.R = (WORD e.A);
+    (e.A) '\x27' e.R = BAD 'an apostrophe inside a word: a string in apostrophes must be separated from the word';
     (e.A) s.C e.R = <TokW (e.A s.C) e.R>;
 }
 
-// The terms into the tree of the manifest: a sequence of (ENTRY e.Items); an item is (ATOM e.Atom) or (ENTRY e.Items).
-// The result is BAD if the parentheses do not match.
+// The terms into the tree of the manifest: a sequence of (ENTRY e.Items); an item is (KEY e.Word), (ATOM e.String)
+// or (ENTRY e.Items). The result ends with BAD e.Message if there is a mistake.
 $FUNC Top
 {
     = ;
+    BAD e.M = BAD e.M;
     Open e.R = <Top1 <Items () e.R>>;
-    e.X = BAD;
+    e.X = BAD 'an entry must begin with the parenthesis ( and there is no entry outside the parentheses';
 }
 
 $FUNC Top1
 {
-    BAD = BAD;
+    BAD e.M = BAD e.M;
     (e.I) e.R = (ENTRY e.I) <Top e.R>;
 }
 
 // The items up to the closing parenthesis: the result is (e.Items) e.RestOfTerms.
 $FUNC Items
 {
-    (e.A) = BAD;
+    (e.A) = BAD 'the closing parenthesis is missing';
     (e.A) Close e.R = (e.A) e.R;
-    (e.A) BAD e.R = BAD;
-    (e.A) (e.W) e.R = <Items (e.A (ATOM e.W)) e.R>;
+    (e.A) BAD e.M = BAD e.M;
+    (e.A) (WORD e.W) e.R = <Items (e.A (KEY e.W)) e.R>;
+    (e.A) (STR e.S) e.R = <Items (e.A (ATOM e.S)) e.R>;
     (e.A) Open e.R = <Items2 (e.A) <Items () e.R>>;
 }
 
 $FUNC Items2
 {
-    (e.A) BAD = BAD;
+    (e.A) BAD e.M = BAD e.M;
     (e.A) (e.S) e.R = <Items (e.A (ENTRY e.S)) e.R>;
 }
 
 $FUNC LoadP2
 {
-    e.A BAD e.B = <Fail 'syntax error in the manifest ' <ManifestPath>>;
+    e.A BAD e.M = <Fail 'syntax error in the manifest ' <ManifestPath> ': ' e.M>;
     e.T = <Validate PROG e.T> <LoadP3 (<Flatten e.T>)>;
 }
 
@@ -670,9 +785,10 @@ $FUNC LoadP2
 $FUNC Validate
 {
     s.C = ;
-    s.C (ENTRY (ATOM e.K) e.I) e.R = <Valid1 s.C (<Lower e.K>) (e.I)> <Validate s.C e.R>;
-    s.C (ENTRY e.X) e.R = <Fail 'an entry must begin with a key (a word): ' <ManifestPath>>;
-    s.C (ATOM e.A) e.R = <Fail 'only entries are allowed here, not the atom ' e.A ': ' <ManifestPath>>;
+    s.C (ENTRY (KEY e.K) e.I) e.R = <Valid1 s.C (<Lower e.K>) (e.I)> <Validate s.C e.R>;
+    s.C (ENTRY e.X) e.R = <Fail 'an entry must begin with a key, a word without apostrophes: ' <ManifestPath>>;
+    s.C (ATOM e.A) e.R = <Fail 'only entries are allowed here, not the string ' e.A ': ' <ManifestPath>>;
+    s.C (KEY e.A) e.R = <Fail 'only entries are allowed here, not the word ' e.A ': ' <ManifestPath>>;
 }
 
 $FUNC Valid1
@@ -697,7 +813,7 @@ $FUNC Valid3
 $FUNC ValidMod
 {
     (ATOM e.F) e.E = <Validate MODC e.E>;
-    e.X = <Fail 'the entry Module needs the name of a file, for example (Module gui.c ...): ' <ManifestPath>>;
+    e.X = <Fail 'the entry Module needs the name of a file in apostrophes, for example (Module \x27gui.c\x27 ...): ' <ManifestPath>>;
 }
 
 $FUNC Section
@@ -717,9 +833,10 @@ $FUNC Section
 $FUNC Flatten
 {
     = ;
-    (ENTRY (ATOM e.K) e.I) e.R = <Flat1 (<Lower e.K>) (e.I) e.R>;
-    (ENTRY e.X) e.R = <Fail 'an entry must begin with a key (a word): ' <ManifestPath>>;
-    (ATOM e.A) e.R = <Fail 'only entries are allowed here, not the atom ' e.A ': ' <ManifestPath>>;
+    (ENTRY (KEY e.K) e.I) e.R = <Flat1 (<Lower e.K>) (e.I) e.R>;
+    (ENTRY e.X) e.R = <Fail 'an entry must begin with a key, a word without apostrophes: ' <ManifestPath>>;
+    (ATOM e.A) e.R = <Fail 'only entries are allowed here, not the string ' e.A ': ' <ManifestPath>>;
+    (KEY e.A) e.R = <Fail 'only entries are allowed here, not the word ' e.A ': ' <ManifestPath>>;
 }
 
 $FUNC Flat1
@@ -751,11 +868,20 @@ $FUNC Same
     s.A s.B = False;
 }
 
-// The atoms of a simple entry.
+// A word in the place of an atom: only the sign = and the word Plain are written without apostrophes.
+$FUNC BareWord
+{
+    (e.K) (e.W) '=' = (EQ);
+    (e.K) (e.W) 'plain' = (PLAIN);
+    (e.K) (e.W) e.L = <Fail 'the word ' e.W ' in the entry ' e.K ' must be a string in apostrophes (only = and Plain are written without them): ' <ManifestPath>>;
+}
+
+// The atoms of a simple entry: a string is (e.String), the sign = is (EQ), the word Plain is (PLAIN).
 $FUNC Atoms
 {
     (e.K) = ;
     (e.K) (ATOM e.A) e.R = (e.A) <Atoms (e.K) e.R>;
+    (e.K) (KEY e.W) e.R = <BareWord (e.K) (e.W) <Lower e.W>> <Atoms (e.K) e.R>;
     (e.K) (ENTRY e.X) e.R =
         <Fail 'the entry ' e.K ' cannot contain entries: only the sections Posix, Windows, Release, Debug and the entry Module can: '
               <ManifestPath>>;
@@ -765,7 +891,7 @@ $FUNC Atoms
 $FUNC FlatMod
 {
     (ATOM e.F) e.E = <FlatMod2 (e.F) <Flatten e.E>>;
-    e.X = <Fail 'the entry Module needs the name of a file, for example (Module gui.c ...): ' <ManifestPath>>;
+    e.X = <Fail 'the entry Module needs the name of a file in apostrophes, for example (Module \x27gui.c\x27 ...): ' <ManifestPath>>;
 }
 
 $FUNC FlatMod2
@@ -832,14 +958,21 @@ $FUNC CheckKey
 // The sign = (the replacement of the options) is allowed only in the options of the compilers and of the linker.
 $FUNC CheckEq
 {
-    (e.K) ('=') e.R = <CheckEq1 <Resettable e.K> (e.K)>;
-    (e.K) e.V = ;
+    (e.K) (EQ) e.R = <CheckEq1 <Resettable e.K> (e.K)> <NoEq (e.K) e.R>;
+    (e.K) e.V = <NoEq (e.K) e.V>;
+}
+
+$FUNC NoEq
+{
+    (e.K) = ;
+    (e.K) (EQ) e.R = <Fail 'the sign = is allowed only as the first atom of an entry: ' e.K ': ' <ManifestPath>>;
+    (e.K) (e.A) e.R = <NoEq (e.K) e.R>;
 }
 
 // The word Plain is allowed only right after the sign = in CFlags and LLFlags.
 $FUNC CheckPlain
 {
-    (e.K) ('=') (e.A) e.R = <CheckPlain1 <IsPlainAtom e.A> (e.K) (e.A) e.R>;
+    (e.K) (EQ) (e.A) e.R = <CheckPlain1 <IsPlainAtom e.A> (e.K) (e.A) e.R>;
     (e.K) e.V = <NoPlain (e.K) e.V>;
 }
 
@@ -952,7 +1085,7 @@ $FUNC CheckModKey
 $FUNC Fold
 {
     (e.K) (e.Cur) = e.Cur;
-    (e.K) (e.Cur) ((e.K) ('=') e.B) e.R = <Fold (e.K) (<StripPlain e.B>) e.R>;
+    (e.K) (e.Cur) ((e.K) (EQ) e.B) e.R = <Fold (e.K) (<StripPlain e.B>) e.R>;
     (e.K) (e.Cur) ((e.K) e.B) e.R = <Fold (e.K) (e.Cur e.B) e.R>;
     (e.K) (e.Cur) (e.X) e.R = <Fold (e.K) (e.Cur) e.R>;
 }
@@ -962,7 +1095,7 @@ $FUNC Fold
 $FUNC PlainOf
 {
     (e.K) s.P = s.P;
-    (e.K) s.P ((e.K) ('=') e.B) e.R = <PlainOf (e.K) <HasPlain e.B> e.R>;
+    (e.K) s.P ((e.K) (EQ) e.B) e.R = <PlainOf (e.K) <HasPlain e.B> e.R>;
     (e.K) s.P (e.X) e.R = <PlainOf (e.K) s.P e.R>;
 }
 
@@ -974,13 +1107,8 @@ $FUNC HasPlain
 
 $FUNC IsPlainAtom
 {
-    e.A = <IsPlainAtom1 <Lower e.A>>;
-}
-
-$FUNC IsPlainAtom1
-{
-    'plain' = ON;
-    e.X = OFF;
+    PLAIN = ON;
+    e.A = OFF;
 }
 
 $FUNC StripPlain

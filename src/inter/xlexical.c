@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-17
+// 2026-12-09
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xlexical.c  ----------
@@ -602,9 +602,10 @@ static void chr_(void)
     {
         if (current_argument->tag == TAGN)
         {
+            const char symbol = (char)gcoden(current_argument); // read before info.code is cleared: the union
             current_argument->tag = TAGO;
             current_argument->info.code = NULL;
-            current_argument->info.infoc = (char)gcoden(current_argument);
+            current_argument->info.infoc = symbol;
         }
         current_argument = current_argument->next;
     }
