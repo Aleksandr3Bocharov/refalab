@@ -36,11 +36,11 @@ $EMPTY ENTRY, KEY, ATOM, WORD, STR, EQ, PLAIN, MOD, REFMOD, CMOD, PROG, MODC;
 
 // The symbols that end a word of the manifest: the white spaces and the parentheses.
 $SPEC Word_End :White_Spaces: '()';
-// The characters of a string of the manifest: the control characters (codes 0..31), the letters of the escapes that give
-// them (as in a RefalAB program: \n \t \v \r \f \b) and the digits of the octal codes.
-$SPEC Control ['\0'..'\x1f'];
-$SPEC EscControl 'ntvrfb';
+// The characters of a string of the manifest: the character with the code 0 (it is not allowed: the command is a string
+// of C, which ends at it), the digits of the octal codes, and the line breaks (cmd.exe cannot take them in a command).
+$SPEC Nul '\0';
 $SPEC Octal '01234567';
+$SPEC Line_Break '\n\r';
 // The characters that need no quotes in an argument of a command: on POSIX and on Windows (the sign =, the comma and the
 // backslash are special for cmd.exe or for sh, so they are not in the sets where they matter).
 $SPEC Safe_Posix ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+=:,@/%';
@@ -156,6 +156,7 @@ $FUNC QWindows
     (e.B) = e.B e.B;
     (e.B) '"' e.R = e.B e.B '\\"' <QWindows () e.R>;
     (e.B) '\\' e.R = <QWindows (e.B '\\') e.R>;
+    (e.B) s(:Line_Break:).C e.R = <Fail 'cmd.exe cannot take a line break in a command (an argument has it)'>;
     (e.B) s.C e.R = e.B s.C <QWindows () e.R>;
 }
 
@@ -658,7 +659,7 @@ $FUNC Setup4
 // A string in apostrophes is written as in a RefalAB program: '' (two apostrophes) inside a string or alone is the apostrophe
 // character (alone it is one character, '''' are two), \\ is one backslash (in a Windows path write each backslash twice, or use /), \xhh is a character
 // with a hexadecimal code, and any other character after a backslash is itself. An octal code \ooo (up to three
-// digits) is allowed too. The control characters are not allowed (codes 0..31: \n \t \v \r \f \b, and also \0, \x0a or \012). A string must end with an apostrophe in the same line,
+// digits) is allowed too. The escapes \n \t \v \r \f \b (control characters) are allowed too; only the character with the code 0 (\0, \x00, \000) is not allowed. On Windows a line break in an argument is an error when the command is made (cmd.exe cannot take it). A string must end with an apostrophe in the same line,
 // and after it there must be a white space, a parenthesis or the end of the line. // outside the strings starts a comment;
 // inside a string it is a text.
 // ***************************************************************************
@@ -729,7 +730,6 @@ $FUNC TokQ
     (e.A) '\x27\x27' e.R = <TokQ (e.A '\x27') e.R>;
     (e.A) '\x27' e.R = <TokEnd (e.A) e.R>;
     (e.A) '\\' e.R = <TokE (e.A) e.R>;
-    (e.A) s(:Control:).C e.R = BAD 'a control character (a code 0..31) is not allowed in a string';
     (e.A) s.C e.R = <TokQ (e.A s.C) e.R>;
 }
 
@@ -747,7 +747,12 @@ $FUNC TokE
 {
     (e.A) = BAD 'a string must end with an apostrophe in the same line';
     (e.A) 'x' e.R = <TokX (e.A) e.R>;
-    (e.A) s(:EscControl:).C e.R = BAD 'a control character (a code 0..31) is not allowed in a string';
+    (e.A) 'n' e.R = <TokQ (e.A '\n') e.R>;
+    (e.A) 't' e.R = <TokQ (e.A '\t') e.R>;
+    (e.A) 'v' e.R = <TokQ (e.A '\v') e.R>;
+    (e.A) 'r' e.R = <TokQ (e.A '\r') e.R>;
+    (e.A) 'f' e.R = <TokQ (e.A '\f') e.R>;
+    (e.A) 'b' e.R = <TokQ (e.A '\b') e.R>;
     (e.A) s(:Octal:).D e.R = <TokO (e.A) <HexD s.D> 2 e.R>;
     (e.A) s.C e.R = <TokQ (e.A s.C) e.R>;
 }
@@ -793,7 +798,7 @@ $FUNC TokCode
 
 $FUNC TokCode1
 {
-    s(:Control:).C (e.A) e.R = BAD 'a control character (a code 0..31) is not allowed in a string';
+    s(:Nul:).C (e.A) e.R = BAD 'the character with the code 0 is not allowed in a string';
     s.C (e.A) e.R = <TokQ (e.A s.C) e.R>;
 }
 
