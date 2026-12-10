@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-17
+// 2026-12-10
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //====================================================================
@@ -10,10 +10,10 @@
 $START SYSTEM2;
 
 $ENTRY ArgList;
-$EXTERN P1, Arg;
+$EXTERN P1, Arg, NULL;
 
-//  <ArgList> == (s(o).Arg+)*
-// The list of all the command line arguments: every argument is in the brackets, as characters.
+//  <ArgList> == (s(o).Arg*)*
+// The list of all the command line arguments: every argument is in the brackets, as characters (an empty argument is ()).
 // The argument 0 (the name of the program) is not included.
 $FUNC ArgList
 {
@@ -26,10 +26,10 @@ $FUNC ArgList_Aux
     s.Next = <SwArgList_Aux <P1 s.Next> <Arg s.Next>>;
 }
 
-// Switch: an empty answer of Arg ends the list, otherwise the argument is added and the list goes on.
+// Switch: the answer NULL of Arg (no such argument) ends the list, otherwise the argument is added and the list goes on.
 $FUNC SwArgList_Aux
 {
-    s.Next = ;
+    s.Next NULL = ;
     s.Next e.Arg = (e.Arg) <ArgList_Aux s.Next>;
 }
 

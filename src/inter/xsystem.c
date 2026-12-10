@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-17
+// 2026-12-10
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
@@ -21,7 +21,8 @@
 extern uint8_t refalab_null;
 
 // Arg: <Arg s.N> - the command line argument number N as characters; 0 is the name of the program.
-// The result is empty when there is no such argument. FAIL unless the argument is one macrodigit.
+// The result is the symbol NULL when there is no such argument, and it is empty when the argument is empty
+// (as in "" on the command line). FAIL unless the argument is one macrodigit.
 static void arg_(void)
 {
     T_LINKCB *symbol_number = refal.previous_argument->next;
@@ -31,7 +32,13 @@ static void arg_(void)
         return;
     }
     const size_t arg_number = gcoden(symbol_number);
-    if (arg_number >= refal.arg.argc || *refal.arg.argv[arg_number] == '\0')
+    if (arg_number >= refal.arg.argc)
+    {
+        refal.previous_argument->info.codef = &refalab_null;
+        transplantation(refal.previous_result, refal.previous_argument->previous, refal.previous_argument->next);
+        return;
+    }
+    if (*refal.arg.argv[arg_number] == '\0')
         return;
     const size_t arg_length = strlen(refal.arg.argv[arg_number]);
     if (arg_length > 2)
