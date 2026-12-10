@@ -960,10 +960,25 @@ $FUNC CheckName
 
 $FUNC CheckName1
 {
-    NONE (e.K) (e.A) = ;
+    NONE (e.K) (e.A) = <CheckEdge (e.K) (e.A)>;
     s.C (e.K) (e.A) =
         <Fail 'the name "' e.A '" in the entry ' e.K ' has the character ' <Shown s.C>
             ' that cannot be in a name of a file: ' <ManifestPath>>;
+}
+
+// A space at the beginning or at the end of a name is a mistake that is not seen, and a space or a period at the end
+// is cut off by Windows, so these names are errors on any platform.
+$FUNC CheckEdge
+{
+    (e.K) (' ' e.R) = <EdgeFail (e.K) (' ' e.R) 'begins with a space'>;
+    (e.K) (e.R ' ') = <EdgeFail (e.K) (e.R ' ') 'ends with a space'>;
+    (e.K) (e.R '.') = <EdgeFail (e.K) (e.R '.') 'ends with a period'>;
+    (e.K) (e.A) = ;
+}
+
+$FUNC EdgeFail
+{
+    (e.K) (e.A) e.W = <Fail 'the name "' e.A '" in the entry ' e.K ' ' e.W ' (it is not allowed in a name of a file): ' <ManifestPath>>;
 }
 
 // The first character that cannot be in a name of a file, or NONE.
@@ -1415,7 +1430,7 @@ $FUNC Need
 $FUNC Need1
 {
     True e.F = ;
-    False e.F = <Fail 'the file does not exist: ' e.F>;
+    False e.F = <Fail 'the file does not exist: "' e.F '"'>;
 }
 
 // Copies a text file, the sources are copied to the build directory because the compiler writes
