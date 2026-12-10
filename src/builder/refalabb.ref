@@ -357,7 +357,26 @@ $FUNC Root1
 $FUNC Root2
 {
     True e.A = <ParentOf <DirName e.A>>;
-    False e.A = <ParentOf <FindInPath e.A>>;
+    False e.A = <ParentOf <FindInPath <WithExt e.A>>>;
+}
+
+// The name of the program as it was typed has no directory. cmd.exe passes it as it was typed, without .exe, so on
+// Windows the file is looked for with .exe (the shell that runs the program from a path gives the whole path).
+$FUNC WithExt
+{
+    e.N = <WithExt1 <Platform> e.N>;
+}
+
+$FUNC WithExt1
+{
+    POSIX e.N = e.N;
+    WINDOWS e.N = <WithExt2 (e.N) <Lower e.N>>;
+}
+
+$FUNC WithExt2
+{
+    (e.N) e.A '.exe' = e.N;
+    (e.N) e.L = e.N '.exe';
 }
 
 // The first directory (the current one first on Windows, then the directories of PATH) with the file e.N.
