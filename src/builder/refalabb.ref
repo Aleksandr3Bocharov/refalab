@@ -23,7 +23,7 @@ $START REFALABB;
 $ENTRY Go;
 $EXTERN ArgList, Arg, Platform, Directory_Separator, Is_Directory_Separator, Path_Separator;
 $EXTERN Get_Env, Load_File, Save_File, Exist_File, Exist_Dir, Make_Dir, Clear_Dir, Remove_Dir, System;
-$EXTERN Prouts, Exit, Lower, Chr, Add, Sub, Mul;
+$EXTERN Prouts, Exit, Lower, Chr, Ord, Add, Sub, Mul;
 $EXTERN Br, Cp, Rp;
 $EXTERN True, False, NULL, Feof, Ferror, Windows, POSIX;
 $EXTERN White_Spaces, EOF; // the specifiers of the library: the white spaces and the labels Feof and Ferror
@@ -39,6 +39,12 @@ $SPEC Word_End :White_Spaces: '()';
 // The characters of a string of the manifest: the character with the code 0 (it is not allowed: the command is a string
 // of C, which ends at it), the digits of the octal codes, and the line breaks (cmd.exe cannot take them in a command).
 $SPEC Nul '\0';
+// The characters that cannot be in a name of a file (the names of the program and of the modules): the control characters
+// (the codes 0..31) and the characters of the paths and of the shells in Windows; they are not allowed on any platform,
+// so that a manifest is the same everywhere. The codes 0..15 are for the messages.
+$SPEC Control_Char ['\0'..'\x1f'];
+$SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
+$SPEC Low_Code ['\0'..'\x0f'];
 $SPEC Octal '01234567';
 $SPEC Line_Break '\n\r';
 // The characters that need no quotes in an argument of a command: on POSIX and on Windows (the sign =, the comma and the
@@ -253,7 +259,34 @@ $FUNC StripExe1
 
 $FUNC Fail
 {
-    e.M = <Prouts <ProgName> ': error: ' e.M> <Exit 1>;
+    e.M = <Prouts <ProgName> ': error: ' <Shown e.M>> <Exit 1>;
+}
+
+// A text for a message: the control characters are written as \n \t \r \v \f \b or \xhh, so that a message with a name
+// that has a line break is in one line and every character is seen.
+$FUNC Shown
+{
+    = ;
+    s(:Control_Char:).C e.R = <ShownCtl s.C <Ord s.C>> <Shown e.R>;
+    s.C e.R = s.C <Shown e.R>;
+}
+
+$FUNC ShownCtl
+{
+    s.C 8 = '\\b';
+    s.C 9 = '\\t';
+    s.C 10 = '\\n';
+    s.C 11 = '\\v';
+    s.C 12 = '\\f';
+    s.C 13 = '\\r';
+    s(:Low_Code:).C s.N = '\\x0' <HexDigit s.N>;
+    s.C s.N = '\\x1' <HexDigit <Sub (s.N) 16>>;
+}
+
+$FUNC HexDigit
+{
+    0 = '0'; 1 = '1'; 2 = '2'; 3 = '3'; 4 = '4'; 5 = '5'; 6 = '6'; 7 = '7'; 8 = '8'; 9 = '9';
+    10 = 'a'; 11 = 'b'; 12 = 'c'; 13 = 'd'; 14 = 'e'; 15 = 'f';
 }
 
 // ***************************************************************************
@@ -894,12 +927,56 @@ $FUNC Valid2
 
 $FUNC Valid3
 {
-    (e.K) e.A = <CheckEq (e.K) e.A> <CheckPlain (e.K) e.A>;
+    (e.K) e.A = <CheckEq (e.K) e.A> <CheckPlain (e.K) e.A> <CheckNames <NameKey e.K> (e.K) e.A>;
+}
+
+// The names of the program and of the modules are names of files: a character that cannot be in a file name is an error.
+$FUNC NameKey
+{
+    'name' = True;
+    'modules' = True;
+    'cmodules' = True;
+    e.K = False;
+}
+
+$FUNC CheckNames
+{
+    False (e.K) e.A = ;
+    True (e.K) e.A = <CheckNames1 (e.K) e.A>;
+}
+
+$FUNC CheckNames1
+{
+    (e.K) = ;
+    (e.K) (EQ) e.R = <CheckNames1 (e.K) e.R>;
+    (e.K) (PLAIN) e.R = <CheckNames1 (e.K) e.R>;
+    (e.K) (e.A) e.R = <CheckName (e.K) (e.A)> <CheckNames1 (e.K) e.R>;
+}
+
+$FUNC CheckName
+{
+    (e.K) (e.A) = <CheckName1 <BadChar e.A> (e.K) (e.A)>;
+}
+
+$FUNC CheckName1
+{
+    NONE (e.K) (e.A) = ;
+    s.C (e.K) (e.A) =
+        <Fail 'the name "' e.A '" in the entry ' e.K ' has the character ' <Shown s.C>
+            ' that cannot be in a name of a file: ' <ManifestPath>>;
+}
+
+// The first character that cannot be in a name of a file, or NONE.
+$FUNC BadChar
+{
+    = NONE;
+    s(:Bad_Name_Char:).C e.R = s.C;
+    s.C e.R = <BadChar e.R>;
 }
 
 $FUNC ValidMod
 {
-    (ATOM e.F) e.E = <Validate MODC e.E>;
+    (ATOM e.F) e.E = <CheckName ('module') (e.F)> <Validate MODC e.E>;
     e.X = <Fail 'the entry Module needs the name of a file in apostrophes, for example (Module \x27gui.c\x27 ...): ' <ManifestPath>>;
 }
 
