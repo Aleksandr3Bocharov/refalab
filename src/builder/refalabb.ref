@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-09
+// 2026-12-10
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -41,6 +41,10 @@ $SPEC Word_End :White_Spaces: '()';
 $SPEC Control ['\0'..'\x1f'];
 $SPEC EscControl 'ntvrfb';
 $SPEC Octal '01234567';
+// The characters that need no quotes in an argument of a command: on POSIX and on Windows (the sign =, the comma and the
+// backslash are special for cmd.exe or for sh, so they are not in the sets where they matter).
+$SPEC Safe_Posix ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+=:,@/%';
+$SPEC Safe_Windows ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+:@/%\\';
 
 // ***************************************************************************
 // The command line
@@ -76,17 +80,83 @@ $FUNC ParseArgs
     (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) (e.X) e.R = ERROR 'too many arguments: ' e.X;
 }
 
-// The arguments after "--" are passed to the program as one string; an argument with spaces is quoted.
+// The arguments after "--" are passed to the program as one string; each of them is quoted for the shell.
 $FUNC ProgArgs
 {
     = ;
-    (e.A) e.R = ' ' <Quote e.A> <ProgArgs e.R>;
+    (e.A) e.R = ' ' <Q e.A> <ProgArgs e.R>;
 }
 
-$FUNC Quote
+// ***************************************************************************
+// The quoting of the arguments of a command. The commands are run by the function System, that is, by sh (POSIX) or by
+// cmd.exe (Windows), which read the line again: a space separates the arguments, and characters like $ ; & | < > ( ) ' "
+// are special. <Q e.Argument> gives the argument in the form that the shell passes to the program as it is.
+// POSIX: the argument is in apostrophes, an apostrophe inside is written as '\'' (nothing else is special in apostrophes).
+// Windows: the argument is in double quotes by the rules of the C library of the program: a double quote is written as \",
+// the backslashes before it (and before the closing quote) are doubled. The sign % is not protected: cmd.exe expands
+// %name% even in double quotes (an unknown name stays as it is). An argument of safe characters only is not quoted.
+// ***************************************************************************
+
+$FUNC Q
 {
-    e.A ' ' e.B = '"' e.A ' ' e.B '"';
-    e.A = e.A;
+    e.A = <Q1 <Platform> e.A>;
+}
+
+$FUNC Q1
+{
+    POSIX e.A = <Q2 <SafePosix e.A> POSIX e.A>;
+    WINDOWS e.A = <Q2 <SafeWindows e.A> WINDOWS e.A>;
+}
+
+$FUNC Q2
+{
+    True s.P e.A = e.A;
+    False POSIX e.A = '\x27' <QPosix e.A> '\x27';
+    False WINDOWS e.A = '"' <QWindows () e.A> '"';
+}
+
+$FUNC SafePosix
+{
+    = False;
+    s(:Safe_Posix:).C = True;
+    s(:Safe_Posix:).C e.R = <SafePosix1 e.R>;
+    e.A = False;
+}
+
+$FUNC SafePosix1
+{
+    = True;
+    e.R = <SafePosix e.R>;
+}
+
+$FUNC SafeWindows
+{
+    = False;
+    s(:Safe_Windows:).C = True;
+    s(:Safe_Windows:).C e.R = <SafeWindows1 e.R>;
+    e.A = False;
+}
+
+$FUNC SafeWindows1
+{
+    = True;
+    e.R = <SafeWindows e.R>;
+}
+
+$FUNC QPosix
+{
+    = ;
+    '\x27' e.R = '\x27\\\x27\x27' <QPosix e.R>;
+    s.C e.R = s.C <QPosix e.R>;
+}
+
+// (e.B) is the run of backslashes just before the current character.
+$FUNC QWindows
+{
+    (e.B) = e.B e.B;
+    (e.B) '"' e.R = e.B e.B '\\"' <QWindows () e.R>;
+    (e.B) '\\' e.R = <QWindows (e.B '\\') e.R>;
+    (e.B) s.C e.R = e.B s.C <QWindows () e.R>;
 }
 
 // Defaults: the command is build, the directory is the current one.
@@ -389,7 +459,7 @@ $FUNC CRequired
 $FUNC CInclude
 {
     ON = ;
-    OFF = ' -I' <Path (<Root>) ('include')>;
+    OFF = ' ' <Q '-I' <Path (<Root>) ('include')>>;
 }
 
 $FUNC DebugDefine
@@ -408,8 +478,8 @@ $FUNC PosixDefine
 $FUNC LinkFlags
 {
     s.K =
-        <Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>
-        ' -L' <Path (<Root>) ('lib')>
+        <Q <Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>>
+        ' ' <Q '-L' <Path (<Root>) ('lib')>>
         ' -lrefalab' <Suffix>
         <Cp 'lopts'>
         <LinkPlatform <Platform>>;
@@ -515,19 +585,12 @@ $FUNC Setup2
     False (e.R) s.M (e.D) s.V =
         <Fail 'the library of the mode is not built: ' <Path (e.R) ('lib') ('librefalab' <Suffix1 s.M> '.a')>
               '; build it with build_refalab all'>;
-    True (e.R) s.M (e.D) s.V = <Setup3 <NoSpaces e.R e.D> (e.R) s.M (e.D) s.V>;
-}
-
-$FUNC NoSpaces
-{
-    e.A ' ' e.B = False;
-    e.A = True;
+    True (e.R) s.M (e.D) s.V = <Setup3 (e.R) s.M (e.D) s.V>;
 }
 
 $FUNC Setup3
 {
-    False (e.R) s.M (e.D) s.V = <Fail 'spaces in the paths are not supported: ' e.R ' or ' e.D>;
-    True (e.R) s.M (e.D) s.V =
+    (e.R) s.M (e.D) s.V =
         <Rp 'root' '=' e.R>
         <Rp 'mode' '=' s.M>
         <Rp 'proj' '=' e.D>
@@ -549,7 +612,7 @@ $FUNC Setup4
 //     (Modules 'hello' 'util') the RefalAB modules: src/hello.ref, src/util.ref (without the extension); required
 //     (CModules 'prim')        the modules of primary functions in C: src/prim.c; optional
 // The options of the compilers and of the linker (optional; a path may be absolute or relative to the directory of
-// the program; the paths must not have spaces):
+// the program; the paths may have spaces, every argument is quoted for the shell, see Q):
 //     (IncludeDirs 'inc')      the directories of header files: -I<dir> for the modules in C (in the command: first the directories
 //                              of the module, then of the program, then <RefalAB>/include; the compiler takes the first header found)
 //     (CFlags '-DX' '-Wextra') the options of the C compiler
@@ -1153,19 +1216,19 @@ $FUNC LinkOpts
 $FUNC Opts
 {
     (e.P) = ;
-    (e.P) (e.A) e.R = ' ' e.P <ProjPath e.A> <Opts (e.P) e.R>;
+    (e.P) (e.A) e.R = ' ' <Q e.P <ProjPath e.A>> <Opts (e.P) e.R>;
 }
 
 $FUNC Libs
 {
     = ;
-    (e.A) e.R = ' -l' e.A <Libs e.R>;
+    (e.A) e.R = ' ' <Q '-l' e.A> <Libs e.R>;
 }
 
 $FUNC Flags
 {
     = ;
-    (e.A) e.R = ' ' e.A <Flags e.R>;
+    (e.A) e.R = ' ' <Q e.A> <Flags e.R>;
 }
 
 $FUNC ProjPath
@@ -1213,8 +1276,16 @@ $FUNC Sh
 
 $FUNC Sh1
 {
-    ON e.C = <Prouts '    ' e.C> <System e.C>;
-    OFF e.C = <System e.C>;
+    ON e.C = <Prouts '    ' e.C> <Sh2 <Platform> e.C>;
+    OFF e.C = <Sh2 <Platform> e.C>;
+}
+
+// cmd.exe /c removes the first and the last double quote of a command that begins with a double quote, so the whole
+// command is put in one more pair of them on Windows.
+$FUNC Sh2
+{
+    POSIX e.C = <System e.C>;
+    WINDOWS e.C = <System '"' e.C '"'>;
 }
 
 // Prints the log file of a failed step.
@@ -1309,10 +1380,10 @@ $FUNC CompileRef
         <Prouts '  refalabc  ' e.M '.ref'>
         <CopyFile (<Src e.M '.ref'>) (<Out e.M '.ref'>)>
         <CompileRef2 (e.M)
-            <Sh <Path (<Root>) ('bin') ('refalabc')> ' ' <Out e.M>
-                ' -l,"-o ' <Out e.M '.o'>
-                <Flags <ModOpts ('llflags') (<StdLL <Cp 'mode'>>) (e.M '.ref')>> <LLRequired <ModPlain ('llflags') (e.M '.ref')>> '"'
-                ' > ' <Out e.M '.log'>>>;
+            <Sh <Q <Path (<Root>) ('bin') ('refalabc')>> ' ' <Q <Out e.M>>
+                ' ' <Q '-l,-o ' <Q <Out e.M '.o'>>
+                    <Flags <ModOpts ('llflags') (<StdLL <Cp 'mode'>>) (e.M '.ref')>> <LLRequired <ModPlain ('llflags') (e.M '.ref')>>>
+                ' > ' <Q <Out e.M '.log'>>>>;
 }
 
 $FUNC CompileRef2
@@ -1336,8 +1407,8 @@ $FUNC CompileC
             <Sh 'clang' <Flags <ModOpts ('cflags') (<StdC <Cp 'mode'>>) (e.M '.c')>> <CRequired <ModPlain ('cflags') (e.M '.c')>>
                 <Opts ('-I') <GetAll ('includedirs') <ModEntries (e.M '.c') <Cp 'prog'>>> <GetAll ('includedirs') <Cp 'prog'>>>
                 <CInclude <ModPlain ('cflags') (e.M '.c')>>
-                ' -c ' <Src e.M '.c'> ' -o ' <Out e.M '.c.o'>
-                ' > ' <Out e.M '.c.log'> ' 2>&1'>>;
+                ' -c ' <Q <Src e.M '.c'>> ' -o ' <Q <Out e.M '.c.o'>>
+                ' > ' <Q <Out e.M '.c.log'>> ' 2>&1'>>;
 }
 
 $FUNC CompileC2
@@ -1355,21 +1426,21 @@ $FUNC Objs
 $FUNC ObjsRef
 {
     = ;
-    (e.M) e.R = <Out e.M '.o'> ' ' <ObjsRef e.R>;
+    (e.M) e.R = <Q <Out e.M '.o'>> ' ' <ObjsRef e.R>;
 }
 
 $FUNC ObjsC
 {
     = ;
-    (e.M) e.R = <Out e.M '.c.o'> ' ' <ObjsC e.R>;
+    (e.M) e.R = <Q <Out e.M '.c.o'>> ' ' <ObjsC e.R>;
 }
 
 $FUNC Link
 {
     s.K =
         <Prouts '  link      ' <ExePath s.K>>
-        <Link2 s.K <Sh 'clang -o ' <ExePath s.K> ' ' <Objs> <LinkFlags s.K>
-                   ' > ' <Out <LinkLog s.K>> ' 2>&1'>>;
+        <Link2 s.K <Sh 'clang -o ' <Q <ExePath s.K>> ' ' <Objs> <LinkFlags s.K>
+                   ' > ' <Q <Out <LinkLog s.K>>> ' 2>&1'>>;
 }
 
 // The link logs of the program and of its debugger are separate: the build of one does not overwrite the log of the other.
@@ -1388,7 +1459,7 @@ $FUNC Link2
 // Runs the executable of the program; its exit code is the exit code of refalabb.
 $FUNC Execute
 {
-    s.K e.P = <Execute2 <Sh <ExePath s.K> e.P>>;
+    s.K e.P = <Execute2 <Sh <Q <ExePath s.K>> e.P>>;
 }
 
 $FUNC Execute2

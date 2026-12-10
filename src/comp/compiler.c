@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-09
+// 2026-12-10
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file compiler.c  ----------
@@ -228,6 +228,7 @@ static size_t big_number_buffer_capacity = 0;
 static size_t big_number_count = 0;
 static size_t big_number_index = 0;
 
+static void quote_argument(char *destination, const char *source);
 static void load_refalab_source_to_memory(void);
 static void get_statement_key(bool is_func);
 static void blanks_out(void);
@@ -671,8 +672,10 @@ int main(int argc, char *argv[])
                 unlink(filename);
             else if (!options.llvm_source_only)
             {
-                char string_llvm[9 + MAX_PATHFILENAME + 1 + 8191 + 1];
-                sprintf(string_llvm, "clang -c %s %s", filename, options.llvm_options);
+                char quoted_filename[4 * MAX_PATHFILENAME + 3];
+                quote_argument(quoted_filename, filename);
+                char string_llvm[9 + sizeof(quoted_filename) + 1 + 8191 + 1];
+                sprintf(string_llvm, "clang -c %s %s", quoted_filename, options.llvm_options);
                 int result_as = system(string_llvm);
 #if defined POSIX
                 if (WIFEXITED(result_as) != 0)
@@ -693,6 +696,30 @@ int main(int argc, char *argv[])
             return 0;
         }
 } // main program  end
+
+// Writes the file name into the command of the shell as one argument: in apostrophes on POSIX (an apostrophe inside is
+// written as '\'' ), in double quotes on Windows (a double quote cannot be in a file name there).
+static void quote_argument(char *destination, const char *source)
+{
+#if defined POSIX
+    *destination++ = '\'';
+    for (; *source != '\0'; source++)
+        if (*source == '\'')
+        {
+            memcpy(destination, "'\\''", 4);
+            destination += 4;
+        }
+        else
+            *destination++ = *source;
+    *destination++ = '\'';
+#else
+    *destination++ = '"';
+    while (*source != '\0')
+        *destination++ = *source++;
+    *destination++ = '"';
+#endif
+    *destination = '\0';
+}
 
 // Reads the whole source file into memory, dropping the '\r' of the '\r\n' line ends.
 static void load_refalab_source_to_memory(void)
