@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-10
+// 2026-12-11
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -16,14 +16,16 @@
 //   refalab.prj        the manifest: data, a list of entries (Key atom ...), see LoadProject;
 //                      another manifest of the same directory is chosen with --project
 //   src/               the sources: M.ref (RefalAB modules), M.c (modules of primary functions)
-//   build/<mode>/      generated: copies of the modules, listings, logs, objects (<mode> is release or debug)
-//   bin/               generated: the executables
+//   build/<mode>/<target>/<manifest>/  generated: copies of the modules, listings, logs, objects, stamps (<mode> is release
+//                             or debug, <target> is the result of clang -dumpmachine, e.g. x86_64-pc-linux-gnu or
+//                             i686-w64-windows-gnu, <manifest> is the file of the manifest, e.g. refalab.prj)
+//   bin/<target>/      generated: the executables
 $START REFALABB;
 
 $ENTRY Go;
 $EXTERN ArgList, Arg, Platform, Directory_Separator, Is_Directory_Separator, Path_Separator;
-$EXTERN Get_Env, Load_File, Save_File, Exist_File, Exist_Dir, Make_Dir, Clear_Dir, Remove_Dir, System;
-$EXTERN Prouts, Exit, Lower, Chr, Ord, Add, Sub, Mul;
+$EXTERN Get_Env, Load_File, Save_File, Exist_File, File_Time, Exist_Dir, Make_Dir, Clear_Dir, Remove_File, Remove_Dir, System;
+$EXTERN Prouts, Exit, Lower, Chr, Ord, Add, Sub, Mul, Nrel;
 $EXTERN Br, Cp, Rp;
 $EXTERN True, False, NULL, Feof, Ferror, Windows, POSIX;
 $EXTERN White_Spaces, EOF; // the specifiers of the library: the white spaces and the labels Feof and Ferror
@@ -188,6 +190,15 @@ $FUNC Dispatch
 $FUNC ManifestName
 {
     = 'refalab.prj';
+    e.F = <ManifestName1 e.F>;
+}
+
+// The name of the manifest is also the name of the directory of its files in build/<mode>, so it is only a file name.
+$FUNC ManifestName1
+{
+    e.A '/' e.B = <Fail 'the manifest is a file name in the directory of the program, not a path: ' e.A '/' e.B>;
+    e.A '\\' e.B = <Fail 'the manifest is a file name in the directory of the program, not a path: ' e.A '\\' e.B>;
+    e.A ':' e.B = <Fail 'the manifest is a file name in the directory of the program, not a path: ' e.A ':' e.B>;
     e.F = e.F;
 }
 
@@ -207,10 +218,10 @@ $FUNC Usage
         <Prouts '  debugger   build the program with the debugger initiator and run it'>
         <Prouts '  clean      remove the directories build and bin of the program'>
         <Prouts ' '>
-        <Prouts 'By default the program is built in the release mode (optimization; the files are in build/release).'>
+        <Prouts 'By default the program is built in the release mode (optimization; the files are in build/release/<target>/<manifest>).'>
         <Prouts ' '>
         <Prouts 'Options:'>
-        <Prouts '  -d, --debug           debug mode: no optimization, debug information, trace; the files are in build/debug'>
+        <Prouts '  -d, --debug           debug mode: no optimization, debug information, trace; the files are in build/debug/<target>/<manifest>'>
         <Prouts '  -v, --verbose         print the commands that ' <ProgName> ' executes'>
         <Prouts '  -p, --project <file>  the manifest of the program (the default is refalab.prj): one directory may have several programs'>
         <Prouts '  -h, --help            print this text'>
@@ -602,10 +613,18 @@ $FUNC Src
     e.F = <Path (<Cp 'proj'>) ('src') (e.F)>;
 }
 
-// A file of the build directory of the current mode.
+// The build directory of the current mode, of the target of clang (32 and 64 bits, other systems) and of the current
+// manifest: the programs of one directory (the manifests refalab.prj, refalab_gui.prj ...) use the same sources with
+// different options, so each has its own files.
+$FUNC OutDir
+{
+    = <Path (<Cp 'proj'>) ('build') (<ModeDir>) (<Cp 'target'>) (<Cp 'prj'>)>;
+}
+
+// A file of the build directory of the current mode, target and manifest.
 $FUNC Out
 {
-    e.F = <Path (<Cp 'proj'>) ('build') (<ModeDir>) (e.F)>;
+    e.F = <OutDir> <Sep> e.F;
 }
 
 $FUNC ExeName
@@ -616,7 +635,7 @@ $FUNC ExeName
 
 $FUNC ExePath
 {
-    s.K = <Path (<Cp 'proj'>) ('bin') (<ExeName s.K>)>;
+    s.K = <Path (<Cp 'proj'>) ('bin') (<Cp 'target'>) (<ExeName s.K>)>;
 }
 
 // Checks the arguments and the place of the RefalAB system, stores the settings.
@@ -1477,7 +1496,11 @@ $FUNC DoBuild
         <LoadProject>
         <MkDir <Path (<Cp 'proj'>) ('build')>>
         <MkDir <Path (<Cp 'proj'>) ('build') (<ModeDir>)>>
+        <LoadTarget>
+        <MkDir <Path (<Cp 'proj'>) ('build') (<ModeDir>) (<Cp 'target'>)>>
+        <MkDir <OutDir>>
         <MkDir <Path (<Cp 'proj'>) ('bin')>>
+        <MkDir <Path (<Cp 'proj'>) ('bin') (<Cp 'target'>)>>
         <CompileRefs <Cp 'mods'>>
         <CompileCs <Cp 'cmods'>>
         <Link s.K>;
@@ -1489,23 +1512,59 @@ $FUNC CompileRefs
     (e.M) e.R = <CompileRef e.M> <CompileRefs e.R>;
 }
 
+// A module in RefalAB is compiled only if its object file is missing, is not newer than the source, the compiler or the
+// library of the mode, or its stamp differs from the current one (see StampOk). The stamp is the command of the compiler
+// (the options, the place of the RefalAB system) and the text of the source, so a change of the options of the module,
+// another RefalAB system or a source with an old date (an unpacked archive, git checkout) is never missed.
 $FUNC CompileRef
 {
     e.M =
         <Need <Src e.M '.ref'>>
-        <Prouts '  refalabc  ' e.M '.ref'>
-        <CopyFile (<Src e.M '.ref'>) (<Out e.M '.ref'>)>
-        <CompileRef2 (e.M)
-            <Sh <Q <Path (<Root>) ('bin') ('refalabc')>> ' ' <Q <Out e.M>>
-                ' ' <Q '-l,-o ' <Q <Out e.M '.o'>>
-                    <Flags <ModOpts ('llflags') (<StdLL <Cp 'mode'>>) (e.M '.ref')>> <LLRequired <ModPlain ('llflags') (e.M '.ref')>>>
-                ' > ' <Q <Out e.M '.log'>>>>;
+        <CompileRef1 (e.M) (<RefCommand e.M>) <Content <Src e.M '.ref'>>>;
+}
+
+$FUNC CompileRef1
+{
+    (e.M) (e.Cmd) NULL = <CompileRefDo (e.M) (e.Cmd) (<TargetLine>)>;
+    (e.M) (e.Cmd) (e.L) =
+        <CompileRef2 (e.M) (e.Cmd) (e.L)
+            <Stale (<Out e.M '.o'>) (<Src e.M '.ref'>)
+                (<Path (<Root>) ('bin') ('refalabc' <ExeExt>)>)
+                (<Path (<Root>) ('lib') ('librefalab' <Suffix> '.a')>)>
+            <StampOk (<Out e.M '.o.stamp'>) (e.Cmd) (e.L)>>;
 }
 
 $FUNC CompileRef2
 {
-    (e.M) 0 = ;
-    (e.M) e.N = <ShowLog <Out e.M '.log'>> <Fail 'compilation of ' e.M '.ref failed'>;
+    (e.M) (e.Cmd) (e.L) False True = ;
+    (e.M) (e.Cmd) (e.L) s.A s.B = <CompileRefDo (e.M) (e.Cmd) (e.L)>;
+}
+
+// The stamp is removed before the compilation and written after a success, so an interrupted or a failed
+// compilation always leaves the module out of date.
+$FUNC CompileRefDo
+{
+    (e.M) (e.Cmd) (e.L) =
+        <Prouts '  refalabc  ' e.M '.ref'>
+        <DropFile <Out e.M '.o.stamp'>>
+        <CopyFile (<Src e.M '.ref'>) (<Out e.M '.ref'>)>
+        <CompileRef3 (e.M) (e.Cmd) (e.L) <Sh e.Cmd>>;
+}
+
+$FUNC CompileRef3
+{
+    (e.M) (e.Cmd) (e.L) 0 = <WriteStamp (<Out e.M '.o.stamp'>) (e.Cmd) (e.L)>;
+    (e.M) (e.Cmd) (e.L) e.N = <DropFile <Out e.M '.o'>> <ShowLog <Out e.M '.log'>> <Fail 'compilation of ' e.M '.ref failed'>;
+}
+
+// The command of the compiler of RefalAB for a module.
+$FUNC RefCommand
+{
+    e.M =
+        <Q <Path (<Root>) ('bin') ('refalabc')>> ' ' <Q <Out e.M>>
+        ' ' <Q '-l,-o ' <Q <Out e.M '.o'>>
+            <Flags <ModOpts ('llflags') (<StdLL <Cp 'mode'>>) (e.M '.ref')>> <LLRequired <ModPlain ('llflags') (e.M '.ref')>>>
+        ' > ' <Q <Out e.M '.log'>>;
 }
 
 $FUNC CompileCs
@@ -1514,23 +1573,301 @@ $FUNC CompileCs
     (e.M) e.R = <CompileC e.M> <CompileCs e.R>;
 }
 
+// A module in C: the same rules, and also a header that the compiler found at the previous compilation (the file .c.d,
+// written by clang -MMD -MF) must not be newer than the object file.
 $FUNC CompileC
 {
     e.M =
         <Need <Src e.M '.c'>>
-        <Prouts '  clang     ' e.M '.c'>
-        <CompileC2 (e.M)
-            <Sh 'clang' <Flags <ModOpts ('cflags') (<StdC <Cp 'mode'>>) (e.M '.c')>> <CRequired <ModPlain ('cflags') (e.M '.c')>>
-                <Opts ('-I') <GetAll ('includedirs') <ModEntries (e.M '.c') <Cp 'prog'>>> <GetAll ('includedirs') <Cp 'prog'>>>
-                <CInclude <ModPlain ('cflags') (e.M '.c')>>
-                ' -c ' <Q <Src e.M '.c'>> ' -o ' <Q <Out e.M '.c.o'>>
-                ' > ' <Q <Out e.M '.c.log'>> ' 2>&1'>>;
+        <CompileC1 (e.M) (<CCommand e.M>) <Content <Src e.M '.c'>>>;
+}
+
+$FUNC CompileC1
+{
+    (e.M) (e.Cmd) NULL = <CompileCDo (e.M) (e.Cmd) (<TargetLine>)>;
+    (e.M) (e.Cmd) (e.L) =
+        <CompileC2 (e.M) (e.Cmd) (e.L)
+            <Stale (<Out e.M '.c.o'>) (<Src e.M '.c'>) <DepFiles <Out e.M '.c.d'>>>
+            <StampOk (<Out e.M '.c.o.stamp'>) (e.Cmd) (e.L)>>;
 }
 
 $FUNC CompileC2
 {
-    (e.M) 0 = ;
-    (e.M) e.N = <ShowLog <Out e.M '.c.log'>> <Fail 'compilation of ' e.M '.c failed'>;
+    (e.M) (e.Cmd) (e.L) False True = ;
+    (e.M) (e.Cmd) (e.L) s.A s.B = <CompileCDo (e.M) (e.Cmd) (e.L)>;
+}
+
+$FUNC CompileCDo
+{
+    (e.M) (e.Cmd) (e.L) =
+        <Prouts '  clang     ' e.M '.c'>
+        <DropFile <Out e.M '.c.o.stamp'>>
+        <CompileC3 (e.M) (e.Cmd) (e.L) <Sh e.Cmd>>;
+}
+
+$FUNC CompileC3
+{
+    (e.M) (e.Cmd) (e.L) 0 = <WriteStamp (<Out e.M '.c.o.stamp'>) (e.Cmd) (e.L)>;
+    (e.M) (e.Cmd) (e.L) e.N = <DropFile <Out e.M '.c.o'>> <ShowLog <Out e.M '.c.log'>> <Fail 'compilation of ' e.M '.c failed'>;
+}
+
+// The command of clang for a module in C.
+$FUNC CCommand
+{
+    e.M =
+        'clang' <Flags <ModOpts ('cflags') (<StdC <Cp 'mode'>>) (e.M '.c')>> <CRequired <ModPlain ('cflags') (e.M '.c')>>
+        <Opts ('-I') <GetAll ('includedirs') <ModEntries (e.M '.c') <Cp 'prog'>>> <GetAll ('includedirs') <Cp 'prog'>>>
+        <CInclude <ModPlain ('cflags') (e.M '.c')>>
+        ' -MMD -MF ' <Q <Out e.M '.c.d'>>
+        ' -c ' <Q <Src e.M '.c'>> ' -o ' <Q <Out e.M '.c.o'>>
+        ' > ' <Q <Out e.M '.c.log'>> ' 2>&1';
+}
+
+// The stamp of a step: a text file whose first line is the command of the step, the second line is the target of
+// clang (the result of clang -dumpmachine, e.g. i686-w64-windows-gnu or x86_64-w64-windows-gnu: the same command gives the
+// objects of 32 or 64 bits depending on which clang is the first in PATH) and the other lines are the text of the source
+// (none for the linker).
+// <Content e.File> is the lines of the stamp (the target and the text of the file) in structure brackets, or NULL if the
+// file cannot be read.
+$FUNC Content
+{
+    e.F = <Content1 <Load_File 1 e.F>>;
+}
+
+$FUNC Content1
+{
+    e.L Feof = (<TargetLine> e.L);
+    e.X = NULL;
+}
+
+$FUNC TargetLine
+{
+    = ('target: ' <Cp 'target'>);
+}
+
+// <StampOk (e.Stamp) (e.Command) (e.Lines)> is True if the stamp file exists and holds exactly this command and these lines.
+$FUNC StampOk
+{
+    (e.S) (e.Cmd) (e.L) = <StampOk1 <Exist_File e.S> (e.S) (e.Cmd) (e.L)>;
+}
+
+$FUNC StampOk1
+{
+    False (e.S) (e.Cmd) (e.L) = False;
+    True (e.S) (e.Cmd) (e.L) = <StampOk2 (e.Cmd) (e.L) <Load_File 1 e.S>>;
+}
+
+$FUNC StampOk2
+{
+    (e.C) (e.L) (e.C) e.L Feof = True;
+    (e.C) (e.L) e.X = False;
+}
+
+$FUNC WriteStamp
+{
+    (e.S) (e.Cmd) (e.L) = <WriteStamp1 (e.S) <Save_File 1 (e.S) (e.Cmd) e.L>>;
+}
+
+$FUNC WriteStamp1
+{
+    (e.S) = ;
+    (e.S) Feof = ;
+    (e.S) e.X = <Fail 'cannot write ' e.S>;
+}
+
+// Asks clang for its target and keeps it (as a name of a directory) for the paths and the stamps; clang is also the compiler of the modules in C and the linker.
+$FUNC LoadTarget
+{
+    =
+        <LoadTarget1
+            <Sh 'clang -dumpmachine > ' <Q <Path (<Cp 'proj'>) ('build') (<ModeDir>) ('target.txt')>> ' 2>&1'>>;
+}
+
+$FUNC LoadTarget1
+{
+    0 = <LoadTarget2 <Load_File 1 <Path (<Cp 'proj'>) ('build') (<ModeDir>) ('target.txt')>>>;
+    e.N = <Fail 'cannot run clang (is it in PATH?)'>;
+}
+
+$FUNC LoadTarget2
+{
+    (e.T) e.R Feof = <Rp 'target' '=' <SafeName e.T>>;
+    e.X = <Fail 'cannot read the target of clang'>;
+}
+
+// The target is a name of a directory: the characters that a name cannot have are replaced by _.
+$FUNC SafeName
+{
+    = ;
+    s.C e.R = <SafeChar s.C> <SafeName e.R>;
+}
+
+$FUNC SafeChar
+{
+    '/' = '_';
+    '\\' = '_';
+    ':' = '_';
+    ' ' = '_';
+    '*' = '_';
+    '?' = '_';
+    '"' = '_';
+    '<' = '_';
+    '>' = '_';
+    '|' = '_';
+    s.C = s.C;
+}
+
+// <IsNewer (e.A) (e.B)> is True if the file A exists and is strictly newer than the file B (or B does not exist).
+$FUNC IsNewer
+{
+    (e.A) (e.B) = <IsNewer1 <File_Time e.A> (e.B)>;
+}
+
+$FUNC IsNewer1
+{
+    NULL (e.B) = False;
+    s.AS s.AN (e.B) = <IsNewer2 (s.AS s.AN) <File_Time e.B>>;
+}
+
+$FUNC IsNewer2
+{
+    (s.AS s.AN) NULL = True;
+    (s.AS s.AN) s.BS s.BN = <IsNewer3 <Nrel (s.AS) s.BS> s.AN s.BN>;
+}
+
+$FUNC IsNewer3
+{
+    '>' (e.X) s.Y s.AN s.BN = True;
+    '<' (e.X) s.Y s.AN s.BN = False;
+    '=' (e.X) s.Y s.AN s.BN = <IsNewer4 <Nrel (s.AN) s.BN>>;
+}
+
+$FUNC IsNewer4
+{
+    '>' e.X = True;
+    s.R e.X = False;
+}
+
+// Removes the file of a failed step, so that a half-written object file is never taken for an up-to-date one.
+$FUNC DropFile
+{
+    e.F = <DropFile1 <Exist_File e.F> e.F>;
+}
+
+$FUNC DropFile1
+{
+    False e.F = ;
+    True e.F = <DropFile2 <Remove_File e.F>>;
+}
+
+$FUNC DropFile2
+{
+    e.X = ;
+}
+
+// The times of the files: is a target out of date?
+// <Stale (e.Target) (e.Dependency1) (e.Dependency2) ...> is True when the target does not exist or one of the
+// dependencies does not exist or is not older than the target, otherwise False. The time of a file is the result of
+// File_Time (the seconds and the nanoseconds; on Windows the nanoseconds are 0), and "not older" is used, so a change
+// within the same second on such a system is never missed.
+$FUNC Stale
+{
+    (e.T) e.D = <Stale1 <File_Time e.T> (e.D)>;
+}
+
+$FUNC Stale1
+{
+    NULL (e.D) = True;
+    s.S s.N (e.D) = <Stale2 (s.S s.N) e.D>;
+}
+
+$FUNC Stale2
+{
+    (e.T) = False;
+    (e.T) (e.D) e.R = <Stale3 (e.T) <File_Time e.D> (e.R)>;
+}
+
+$FUNC Stale3
+{
+    (e.T) NULL (e.R) = True;
+    (e.T) s.S s.N (e.R) = <Stale4 <NotOlder (e.T) s.S s.N> (e.T) e.R>;
+}
+
+$FUNC Stale4
+{
+    True (e.T) e.R = True;
+    False (e.T) e.R = <Stale2 (e.T) e.R>;
+}
+
+// <NotOlder (s.TargetSeconds s.TargetNanoseconds) s.Seconds s.Nanoseconds>: is the time of the dependency not older than
+// the time of the target?
+$FUNC NotOlder
+{
+    (s.TS s.TN) s.DS s.DN = <NotOlder1 <Nrel (s.DS) s.TS> (s.TS s.TN) s.DS s.DN>;
+}
+
+$FUNC NotOlder1
+{
+    '>' (e.A) e.B (e.T) s.DS s.DN = True;
+    '<' (e.A) e.B (e.T) s.DS s.DN = False;
+    '=' (e.A) e.B (s.TS s.TN) s.DS s.DN = <NotOlder2 <Nrel (s.DN) s.TN>>;
+}
+
+$FUNC NotOlder2
+{
+    '<' e.X = False;
+    s.R e.X = True;
+}
+
+// The files that the compiler of C has found for a module (the file .c.d in the format of make):
+// "target: file file \" and the continuation lines. The result is the files, each in structure brackets; it is empty
+// if there is no file or it cannot be read (the object file is then missing or taken for out of date by its own time).
+$FUNC DepFiles
+{
+    e.F = <DepFiles1 <Exist_File e.F> e.F>;
+}
+
+$FUNC DepFiles1
+{
+    False e.F = ;
+    True e.F = <DepFiles2 <Load_File 1 e.F>>;
+}
+
+$FUNC DepFiles2
+{
+    e.L Feof = <DepSkipTarget <DepTokens <DepJoin e.L>>>;
+    e.X = ;
+}
+
+// The lines in one string: a backslash at the end of a line is a continuation, the lines are separated by a space.
+$FUNC DepJoin
+{
+    = ;
+    (e.A '\\') e.R = e.A ' ' <DepJoin e.R>;
+    (e.A) e.R = e.A ' ' <DepJoin e.R>;
+}
+
+// The words of the string, a backslash before a space belongs to the name of a file.
+$FUNC DepTokens
+{
+    = ;
+    ' ' e.R = <DepTokens e.R>;
+    e.A = <DepWord () e.A>;
+}
+
+$FUNC DepWord
+{
+    (e.W) = (e.W);
+    (e.W) ' ' e.R = (e.W) <DepTokens e.R>;
+    (e.W) '\\ ' e.R = <DepWord (e.W ' ') e.R>;
+    (e.W) s.C e.R = <DepWord (e.W s.C) e.R>;
+}
+
+// The first word is the target ("m.c.o:"), the others are the files.
+$FUNC DepSkipTarget
+{
+    = ;
+    (e.T) e.R = e.R;
 }
 
 // The objects of the modules to link.
@@ -1551,12 +1888,68 @@ $FUNC ObjsC
     (e.M) e.R = <Q <Out e.M '.c.o'>> ' ' <ObjsC e.R>;
 }
 
+// The program is linked only if the executable file is missing, is not newer than the objects, the library of the mode or
+// the initiator, the stamp (the command of the linker with the objects and the options) differs from the current one,
+// or the executable file is newer than the stamp, i.e. it was written by someone else (another manifest with the same
+// Name uses the same file in bin).
 $FUNC Link
 {
+    s.K = <Link1 s.K (<LinkCommand s.K>)>;
+}
+
+$FUNC Link1
+{
+    s.K (e.Cmd) =
+        <Link2 s.K (e.Cmd)
+            <Stale (<ExePath s.K>) <ObjDeps>
+                (<Path (<Root>) ('lib') ('librefalab' <Suffix> '.a')>)
+                (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>)>
+            <StampOk (<LinkStamp s.K>) (e.Cmd) (<TargetLine>)>
+            <IsNewer (<ExePath s.K>) (<LinkStamp s.K>)>>;
+}
+
+$FUNC Link2
+{
+    s.K (e.Cmd) False True False = <Prouts '  up to date ' <ExePath s.K>>;
+    s.K (e.Cmd) s.A s.B s.C = <LinkDo s.K (e.Cmd)>;
+}
+
+$FUNC LinkStamp
+{
+    s.K = <Out <ExeName s.K> '.stamp'>;
+}
+
+$FUNC LinkCommand
+{
     s.K =
+        'clang -o ' <Q <ExePath s.K>> ' ' <Objs> <LinkFlags s.K>
+        ' > ' <Q <Out <LinkLog s.K>>> ' 2>&1';
+}
+
+// The objects of the modules, each in structure brackets (the dependencies of the executable file).
+$FUNC ObjDeps
+{
+    = <ObjDepsRef <Cp 'mods'>> <ObjDepsC <Cp 'cmods'>>;
+}
+
+$FUNC ObjDepsRef
+{
+    = ;
+    (e.M) e.R = (<Out e.M '.o'>) <ObjDepsRef e.R>;
+}
+
+$FUNC ObjDepsC
+{
+    = ;
+    (e.M) e.R = (<Out e.M '.c.o'>) <ObjDepsC e.R>;
+}
+
+$FUNC LinkDo
+{
+    s.K (e.Cmd) =
         <Prouts '  link      ' <ExePath s.K>>
-        <Link2 s.K <Sh 'clang -o ' <Q <ExePath s.K>> ' ' <Objs> <LinkFlags s.K>
-                   ' > ' <Q <Out <LinkLog s.K>>> ' 2>&1'>>;
+        <DropFile <LinkStamp s.K>>
+        <LinkDo2 s.K (e.Cmd) <Sh e.Cmd>>;
 }
 
 // The link logs of the program and of its debugger are separate: the build of one does not overwrite the log of the other.
@@ -1566,10 +1959,10 @@ $FUNC LinkLog
     DEBUGGER = 'link_debugger.log';
 }
 
-$FUNC Link2
+$FUNC LinkDo2
 {
-    s.K 0 = ;
-    s.K e.N = <ShowLog <Out <LinkLog s.K>>> <Fail 'link failed'>;
+    s.K (e.Cmd) 0 = <WriteStamp (<LinkStamp s.K>) (e.Cmd) (<TargetLine>)>;
+    s.K (e.Cmd) e.N = <ShowLog <Out <LinkLog s.K>>> <Fail 'link failed'>;
 }
 
 // Runs the executable of the program; its exit code is the exit code of refalabb.

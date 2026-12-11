@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-17
+// 2026-12-11
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xfileio.c  ----------
 //      MO: file input/output
-//      MO: file/dir create/remove/rename/exist
+//      MO: file/dir create/remove/rename/exist/time
 //--------------------------------------
 
-#define _POSIX_C_SOURCE 200112L
+#define _POSIX_C_SOURCE 200809L
 #define _FILE_OFFSET_BITS 64
 
 #include <stdio.h>
@@ -1265,5 +1265,47 @@ static void exist_dir_(void)
 char exist_dir_0[] = {Z1 'E', 'X', 'I', 'S', 'T', '_', 'D', 'I', 'R', (char)9};
 G_L_B uint8_t refalab_exist_dir = '\122';
 void (*exist_dir_1)(void) = exist_dir_;
+
+// File_time: <File_time e.File> - the time of the last modification of the regular file as two macrodigits:
+// the seconds since 1970-01-01 00:00:00 UTC and the nanoseconds (0 where the system gives only seconds, as on
+// Windows). Two times are compared by the seconds, then by the nanoseconds. NULL when the path does not exist
+// or is not a regular file.
+static void file_time_(void)
+{
+    T_LINKCB *current_symbol_char = refal.previous_argument->next;
+    char file_name[MAX_PATHFILENAME + 1];
+    current_symbol_char = get_string_expression(file_name, MAX_PATHFILENAME, current_symbol_char, refal.next_argument);
+    if (current_symbol_char != refal.next_argument)
+    {
+        refal.upshot = 2;
+        return;
+    }
+    struct stat state_file_buffer;
+    if (file_name[0] == '\0' || stat(file_name, &state_file_buffer) != 0 || !S_ISREG(state_file_buffer.st_mode))
+    {
+        refal.previous_argument->info.codef = &refalab_null;
+        transplantation(refal.previous_result, refal.previous_argument->previous, refal.previous_argument->next);
+        return;
+    }
+    uint32_t seconds = (uint32_t)state_file_buffer.st_mtime;
+    uint32_t nanoseconds = 0;
+#ifdef POSIX
+    nanoseconds = (uint32_t)state_file_buffer.st_mtim.tv_nsec;
+#endif
+    // The result takes two cells: the cell of the function and the first cell of the file name (not empty here).
+    T_LINKCB *function_cell = refal.previous_argument;
+    T_LINKCB *nanoseconds_cell = function_cell->next;
+    function_cell->tag = TAGN;
+    function_cell->info.code = NULL;
+    pcoden(function_cell, seconds);
+    nanoseconds_cell->tag = TAGN;
+    nanoseconds_cell->info.code = NULL;
+    pcoden(nanoseconds_cell, nanoseconds);
+    transplantation(refal.previous_result, function_cell->previous, nanoseconds_cell->next);
+    return;
+}
+char file_time_0[] = {Z1 'F', 'I', 'L', 'E', '_', 'T', 'I', 'M', 'E', (char)9};
+G_L_B uint8_t refalab_file_time = '\122';
+void (*file_time_1)(void) = file_time_;
 
 //----------  end of file xfileio.c  -----------
