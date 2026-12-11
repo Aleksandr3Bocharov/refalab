@@ -24,7 +24,7 @@ $START REFALABB;
 
 $ENTRY Go;
 $EXTERN ArgList, Arg, Platform, Directory_Separator, Is_Directory_Separator, Path_Separator;
-$EXTERN Get_Env, Load_File, Save_File, Exist_File, File_Time, Exist_Dir, Make_Dir, Clear_Dir, Remove_File, Remove_Dir, System;
+$EXTERN Get_Env, Load_File, Save_File, Exist_File, File_MTime, Exist_Dir, Make_Dir, Clear_Dir, Remove_File, Remove_Dir, System;
 $EXTERN Prouts, Exit, Lower, Chr, Ord, Add, Sub, Mul, Nrel;
 $EXTERN Br, Cp, Rp;
 $EXTERN True, False, NULL, Feof, Ferror, Windows, POSIX;
@@ -1720,13 +1720,13 @@ $FUNC SafeChar
 // <IsNewer (e.A) (e.B)> is True if the file A exists and is strictly newer than the file B (or B does not exist).
 $FUNC IsNewer
 {
-    (e.A) (e.B) = <IsNewer1 <File_Time e.A> (e.B)>;
+    (e.A) (e.B) = <IsNewer1 <File_MTime e.A> (e.B)>;
 }
 
 $FUNC IsNewer1
 {
     NULL (e.B) = False;
-    s.AS s.AN (e.B) = <IsNewer2 (s.AS s.AN) <File_Time e.B>>;
+    s.AS s.AN (e.B) = <IsNewer2 (s.AS s.AN) <File_MTime e.B>>;
 }
 
 $FUNC IsNewer2
@@ -1768,11 +1768,11 @@ $FUNC DropFile2
 // The times of the files: is a target out of date?
 // <Stale (e.Target) (e.Dependency1) (e.Dependency2) ...> is True when the target does not exist or one of the
 // dependencies does not exist or is not older than the target, otherwise False. The time of a file is the result of
-// File_Time (the seconds and the nanoseconds; on Windows the nanoseconds are 0), and "not older" is used, so a change
+// File_MTime (the seconds and the nanoseconds; on Windows the nanoseconds are 0), and "not older" is used, so a change
 // within the same second on such a system is never missed.
 $FUNC Stale
 {
-    (e.T) e.D = <Stale1 <File_Time e.T> (e.D)>;
+    (e.T) e.D = <Stale1 <File_MTime e.T> (e.D)>;
 }
 
 $FUNC Stale1
@@ -1784,7 +1784,7 @@ $FUNC Stale1
 $FUNC Stale2
 {
     (e.T) = False;
-    (e.T) (e.D) e.R = <Stale3 (e.T) <File_Time e.D> (e.R)>;
+    (e.T) (e.D) e.R = <Stale3 (e.T) <File_MTime e.D> (e.R)>;
 }
 
 $FUNC Stale3

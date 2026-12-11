@@ -1266,11 +1266,11 @@ char exist_dir_0[] = {Z1 'E', 'X', 'I', 'S', 'T', '_', 'D', 'I', 'R', (char)9};
 G_L_B uint8_t refalab_exist_dir = '\122';
 void (*exist_dir_1)(void) = exist_dir_;
 
-// File_time: <File_time e.File> - the time of the last modification of the regular file as two macrodigits:
+// File_MTime: <File_MTime e.File> - the time of the last modification of the regular file as two macrodigits:
 // the seconds since 1970-01-01 00:00:00 UTC and the nanoseconds (0 where the system gives only seconds, as on
 // Windows). Two times are compared by the seconds, then by the nanoseconds. NULL when the path does not exist
 // or is not a regular file.
-static void file_time_(void)
+static void file_mtime_(void)
 {
     T_LINKCB *current_symbol_char = refal.previous_argument->next;
     char file_name[MAX_PATHFILENAME + 1];
@@ -1304,8 +1304,8 @@ static void file_time_(void)
     transplantation(refal.previous_result, function_cell->previous, nanoseconds_cell->next);
     return;
 }
-char file_time_0[] = {Z1 'F', 'I', 'L', 'E', '_', 'T', 'I', 'M', 'E', (char)9};
-G_L_B uint8_t refalab_file_time = '\122';
-void (*file_time_1)(void) = file_time_;
+char file_mtime_0[] = {Z2 'F', 'I', 'L', 'E', '_', 'M', 'T', 'I', 'M', 'E', (char)10};
+G_L_B uint8_t refalab_file_mtime = '\122';
+void (*file_mtime_1)(void) = file_mtime_;
 
 //----------  end of file xfileio.c  -----------
