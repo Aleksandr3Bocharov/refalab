@@ -11,6 +11,8 @@ $EXTERN Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform,
 $EXTERN RELEASE, DEBUG, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, True, False, NULL, Feof;
 $EXTERN Ferror, Windows, POSIX;
 $EMPTY ENTRY, KEY, ATOM, REFMOD, CMOD, PROG, MODC;
+// The ASCII characters (the codes 0..127).
+$SPEC Ascii ['\0'..'\x7f'];
 $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 
 // ***************************************************************************
@@ -180,10 +182,28 @@ $FUNC CheckName
 
 $FUNC CheckName1
 {
-    NONE (e.At) (e.K) (e.A) = <CheckEdge (e.At) (e.K) (e.A)>;
+    NONE (e.At) (e.K) (e.A) = <CheckAscii <IsAscii e.A> (e.At) (e.K)> <CheckEdge (e.At) (e.K) (e.A)>;
     s.C (s.L s.P) (e.K) (e.A) =
         <MErr s.L s.P 'the name "' e.A '" in the entry ' e.K ' has the character ' <Shown s.C>
             ' that cannot be in a name of a file'>;
+}
+
+// The names are only of ASCII characters: the manifest is read as UTF-8, but Windows takes the names of files in a
+// command and in the functions of C in its own code page, so other names give other files. The name is not printed in
+// the message (the console may show it wrong), the position of the message points at it.
+$FUNC CheckAscii
+{
+    True (e.At) (e.K) = ;
+    False (s.L s.C) (e.K) =
+        <MErr s.L s.C 'a name in the entry ' e.K ' has a character that is not ASCII (for example a Cyrillic letter): '
+            'the names of the program and of the modules are written only with ASCII characters'>;
+}
+
+$FUNC IsAscii
+{
+    = True;
+    s(:Ascii:).C e.R = <IsAscii e.R>;
+    s.C e.R = False;
 }
 
 // A space at the beginning or at the end of a name is a mistake that is not seen, and a space or a period at the end
