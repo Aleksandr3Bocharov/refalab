@@ -1,0 +1,197 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-13
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, the stamps and the times of the files: is a file out of date?
+$START BBSTALE;
+
+$ENTRY StampOk, WriteStamp, IsNewer, DropFile, Stale, DepFiles;
+$EXTERN Exist_File, Fail, File_MTime, Load_File, Nrel, Remove_File, Save_File, True, False, NULL, Feof;
+
+// <StampOk (e.Stamp) (e.Command) (e.Lines)> is True if the stamp file exists and holds exactly this command and these lines.
+$FUNC StampOk
+{
+    (e.S) (e.Cmd) (e.L) = <StampOk1 <Exist_File e.S> (e.S) (e.Cmd) (e.L)>;
+}
+
+$FUNC StampOk1
+{
+    False (e.S) (e.Cmd) (e.L) = False;
+    True (e.S) (e.Cmd) (e.L) = <StampOk2 (e.Cmd) (e.L) <Load_File 1 e.S>>;
+}
+
+$FUNC StampOk2
+{
+    (e.C) (e.L) (e.C) e.L Feof = True;
+    (e.C) (e.L) e.X = False;
+}
+
+$FUNC WriteStamp
+{
+    (e.S) (e.Cmd) (e.L) = <WriteStamp1 (e.S) <Save_File 1 (e.S) (e.Cmd) e.L>>;
+}
+
+$FUNC WriteStamp1
+{
+    (e.S) = ;
+    (e.S) Feof = ;
+    (e.S) e.X = <Fail 'cannot write ' e.S>;
+}
+
+// <IsNewer (e.A) (e.B)> is True if the file A exists and is strictly newer than the file B (or B does not exist).
+$FUNC IsNewer
+{
+    (e.A) (e.B) = <IsNewer1 <File_MTime e.A> (e.B)>;
+}
+
+$FUNC IsNewer1
+{
+    NULL (e.B) = False;
+    s.AS s.AN (e.B) = <IsNewer2 (s.AS s.AN) <File_MTime e.B>>;
+}
+
+$FUNC IsNewer2
+{
+    (s.AS s.AN) NULL = True;
+    (s.AS s.AN) s.BS s.BN = <IsNewer3 <Nrel (s.AS) s.BS> s.AN s.BN>;
+}
+
+$FUNC IsNewer3
+{
+    '>' (e.X) s.Y s.AN s.BN = True;
+    '<' (e.X) s.Y s.AN s.BN = False;
+    '=' (e.X) s.Y s.AN s.BN = <IsNewer4 <Nrel (s.AN) s.BN>>;
+}
+
+$FUNC IsNewer4
+{
+    '>' e.X = True;
+    s.R e.X = False;
+}
+
+// Removes the file of a failed step, so that a half-written object file is never taken for an up-to-date one.
+$FUNC DropFile
+{
+    e.F = <DropFile1 <Exist_File e.F> e.F>;
+}
+
+$FUNC DropFile1
+{
+    False e.F = ;
+    True e.F = <DropFile2 <Remove_File e.F>>;
+}
+
+$FUNC DropFile2
+{
+    e.X = ;
+}
+
+// The times of the files: is a target out of date?
+// <Stale (e.Target) (e.Dependency1) (e.Dependency2) ...> is True when the target does not exist or one of the
+// dependencies does not exist or is not older than the target, otherwise False. The time of a file is the result of
+// File_MTime (the seconds and the nanoseconds; on Windows the nanoseconds are 0), and "not older" is used, so a change
+// within the same second on such a system is never missed.
+$FUNC Stale
+{
+    (e.T) e.D = <Stale1 <File_MTime e.T> (e.D)>;
+}
+
+$FUNC Stale1
+{
+    NULL (e.D) = True;
+    s.S s.N (e.D) = <Stale2 (s.S s.N) e.D>;
+}
+
+$FUNC Stale2
+{
+    (e.T) = False;
+    (e.T) (e.D) e.R = <Stale3 (e.T) <File_MTime e.D> (e.R)>;
+}
+
+$FUNC Stale3
+{
+    (e.T) NULL (e.R) = True;
+    (e.T) s.S s.N (e.R) = <Stale4 <NotOlder (e.T) s.S s.N> (e.T) e.R>;
+}
+
+$FUNC Stale4
+{
+    True (e.T) e.R = True;
+    False (e.T) e.R = <Stale2 (e.T) e.R>;
+}
+
+// <NotOlder (s.TargetSeconds s.TargetNanoseconds) s.Seconds s.Nanoseconds>: is the time of the dependency not older than
+// the time of the target?
+$FUNC NotOlder
+{
+    (s.TS s.TN) s.DS s.DN = <NotOlder1 <Nrel (s.DS) s.TS> (s.TS s.TN) s.DS s.DN>;
+}
+
+$FUNC NotOlder1
+{
+    '>' (e.A) e.B (e.T) s.DS s.DN = True;
+    '<' (e.A) e.B (e.T) s.DS s.DN = False;
+    '=' (e.A) e.B (s.TS s.TN) s.DS s.DN = <NotOlder2 <Nrel (s.DN) s.TN>>;
+}
+
+$FUNC NotOlder2
+{
+    '<' e.X = False;
+    s.R e.X = True;
+}
+
+// The files that the compiler of C has found for a module (the file .c.d in the format of make):
+// "target: file file \" and the continuation lines. The result is the files, each in structure brackets; it is empty
+// if there is no file or it cannot be read (the object file is then missing or taken for out of date by its own time).
+$FUNC DepFiles
+{
+    e.F = <DepFiles1 <Exist_File e.F> e.F>;
+}
+
+$FUNC DepFiles1
+{
+    False e.F = ;
+    True e.F = <DepFiles2 <Load_File 1 e.F>>;
+}
+
+$FUNC DepFiles2
+{
+    e.L Feof = <DepSkipTarget <DepTokens <DepJoin e.L>>>;
+    e.X = ;
+}
+
+// The lines in one string: a backslash at the end of a line is a continuation, the lines are separated by a space.
+$FUNC DepJoin
+{
+    = ;
+    (e.A '\\') e.R = e.A ' ' <DepJoin e.R>;
+    (e.A) e.R = e.A ' ' <DepJoin e.R>;
+}
+
+// The words of the string; as in a file of make, \ before a space or # and $$ are characters of the name of a file.
+$FUNC DepTokens
+{
+    = ;
+    ' ' e.R = <DepTokens e.R>;
+    e.A = <DepWord () e.A>;
+}
+
+$FUNC DepWord
+{
+    (e.W) = (e.W);
+    (e.W) ' ' e.R = (e.W) <DepTokens e.R>;
+    (e.W) '\\ ' e.R = <DepWord (e.W ' ') e.R>;
+    (e.W) '\\#' e.R = <DepWord (e.W '#') e.R>;
+    (e.W) '$$' e.R = <DepWord (e.W '$') e.R>;
+    (e.W) s.C e.R = <DepWord (e.W s.C) e.R>;
+}
+
+// The first word is the target ("m.c.o:"), the others are the files.
+$FUNC DepSkipTarget
+{
+    = ;
+    (e.T) e.R = e.R;
+}
+
+$END.

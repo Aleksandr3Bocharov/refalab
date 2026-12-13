@@ -1,0 +1,199 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-13
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, the lines of the manifest into terms with their positions.
+$START BBLEXER;
+
+$ENTRY TokAll;
+$EXTERN Add, Chr, Lower, Mul, Sub, White_Spaces, BAD, CLOSE, NONE, OPEN, STR, WORD;
+// The symbols that end a word of the manifest: the white spaces and the parentheses.
+$SPEC Word_End :White_Spaces: '()';
+// The characters of a string of the manifest: the character with the code 0 (it is not allowed: the command is a string
+// of C, which ends at it), the digits of the octal codes, and the line breaks (cmd.exe cannot take them in a command).
+$SPEC Nul '\0';
+$SPEC Octal '01234567';
+
+// The continuation bytes of UTF-8: they are not counted in the number of a column.
+$SPEC Utf8_Tail ['\x80'..'\xbf'];
+
+// The lines into the terms: each line is read separately, so that a string cannot go over the end of a line.
+// Every term keeps its position: the number of the line and of the column (from 1), for the messages. s.N is the number
+// of the first of the lines. The result ends with BAD s.Line s.Column e.Message if there is a mistake.
+// A byte order mark of UTF-8 (some editors of Windows write it) is skipped.
+$FUNC TokAll
+{
+    s.N ('\xef\xbb\xbf' e.L) e.R = <TokAll s.N (e.L) e.R>;
+    s.N = ;
+    s.N (e.L) e.R = <TokAll1 s.N (e.R) <Tok (s.N <Width e.L>) e.L>>;
+}
+
+$FUNC TokAll1
+{
+    s.N (e.R) e.T (BAD e.M) = e.T (BAD e.M);
+    s.N (e.R) e.T = e.T <TokAll <Add (s.N) 1> e.R>;
+}
+
+// The number of the characters of a UTF-8 text (the continuation bytes are not counted).
+$FUNC Width
+{
+    e.X = <Width1 0 e.X>;
+}
+
+$FUNC Width1
+{
+    s.N = s.N;
+    s.N s(:Utf8_Tail:).C e.R = <Width1 s.N e.R>;
+    s.N s.C e.R = <Width1 <Add (s.N) 1> e.R>;
+}
+
+// The position (s.Line s.Column) of the rest e.R of a line; (e.P) is (s.Line s.WidthOfTheLine).
+$FUNC Pos
+{
+    (s.L s.W) e.R = s.L <Add (<Sub (s.W) <Width e.R>>) 1>;
+}
+
+// The text of a line into the terms: (OPEN s.L s.C), (CLOSE s.L s.C), (WORD s.L s.C e.Word), (STR s.L s.C e.String)
+// and (BAD s.L s.C e.Message).
+$FUNC Tok
+{
+    (e.P) = ;
+    (e.P) s(:White_Spaces:).W e.R = <Tok (e.P) e.R>;
+    (e.P) '//' e.R = ;
+    (e.P) '(' e.R = (OPEN <Pos (e.P) '(' e.R>) <Tok (e.P) e.R>;
+    (e.P) ')' e.R = (CLOSE <Pos (e.P) ')' e.R>) <Tok (e.P) e.R>;
+    (e.P) '\x27' e.R = <StrTerm (e.P) (<Pos (e.P) '\x27' e.R>) <TokS () e.R>>;
+    (e.P) e.R = <WordTerm (e.P) (<Pos (e.P) e.R>) <TokW () e.R>>;
+}
+
+// The end of a string: a white space, a parenthesis, a comment or the end of the line must follow.
+// A mistake inside a string has the position of its opening apostrophe.
+$FUNC StrTerm
+{
+    (e.P) (e.At) (BAD e.M) = (BAD e.At e.M);
+    (e.P) (e.At) (STR e.S) = (STR e.At e.S);
+    (e.P) (e.At) (STR e.S) s(:Word_End:).D e.R = (STR e.At e.S) <Tok (e.P) s.D e.R>;
+    (e.P) (e.At) (STR e.S) '//' e.R = (STR e.At e.S);
+    (e.P) (e.At) (STR e.S) e.R =
+        (BAD <Pos (e.P) e.R> 'after a string there must be a white space, a parenthesis or the end of the line');
+}
+
+$FUNC WordTerm
+{
+    (e.P) (e.At) (WORD e.W) '\x27' e.R =
+        (BAD <Pos (e.P) '\x27' e.R> 'an apostrophe inside a word: a string in apostrophes must be separated from the word');
+    (e.P) (e.At) (WORD e.W) e.R = (WORD e.At e.W) <Tok (e.P) e.R>;
+}
+
+// A string in apostrophes, after the opening apostrophe; (e.A) is the string collected. As in a RefalAB program, a string
+// that begins with two apostrophes ('') is one apostrophe character, and then the next apostrophe begins the next part of the
+// same string: '''A''B' is 'A'B. The result is (STR e.String) and the rest of the line, or (BAD e.Message).
+$FUNC TokS
+{
+    (e.A) = (BAD 'a string must end with an apostrophe in the same line');
+    (e.A) '\x27' e.R = <TokS1 (e.A '\x27') e.R>;
+    (e.A) e.R = <TokQ (e.A) e.R>;
+}
+
+$FUNC TokS1
+{
+    (e.A) '\x27' e.R = <TokS (e.A) e.R>;
+    (e.A) e.R = (STR e.A) e.R;
+}
+
+// The characters of a string.
+$FUNC TokQ
+{
+    (e.A) = (BAD 'a string must end with an apostrophe in the same line');
+    (e.A) '\x27\x27' e.R = <TokQ (e.A '\x27') e.R>;
+    (e.A) '\x27' e.R = (STR e.A) e.R;
+    (e.A) '\\' e.R = <TokE (e.A) e.R>;
+    (e.A) s.C e.R = <TokQ (e.A s.C) e.R>;
+}
+
+// After a backslash in a string.
+$FUNC TokE
+{
+    (e.A) = (BAD 'a string must end with an apostrophe in the same line');
+    (e.A) 'x' e.R = <TokX (e.A) e.R>;
+    (e.A) 'n' e.R = <TokQ (e.A '\n') e.R>;
+    (e.A) 't' e.R = <TokQ (e.A '\t') e.R>;
+    (e.A) 'v' e.R = <TokQ (e.A '\v') e.R>;
+    (e.A) 'r' e.R = <TokQ (e.A '\r') e.R>;
+    (e.A) 'f' e.R = <TokQ (e.A '\f') e.R>;
+    (e.A) 'b' e.R = <TokQ (e.A '\b') e.R>;
+    (e.A) s(:Octal:).D e.R = <TokO (e.A) <HexD s.D> 2 e.R>;
+    (e.A) s.C e.R = <TokQ (e.A s.C) e.R>;
+}
+
+// After a backslash and an octal digit: s.V is the value so far, s.N is how many more octal digits (up to three in all)
+// may follow, as in a RefalAB program; the code is taken modulo 256.
+$FUNC TokO
+{
+    (e.A) s.V 0 e.R = <TokCode (e.A) s.V e.R>;
+    (e.A) s.V s.N s(:Octal:).D e.R = <TokO (e.A) <Add (<Mul (s.V) 8>) <HexD s.D>> <Sub (s.N) 1> e.R>;
+    (e.A) s.V s.N e.R = <TokCode (e.A) s.V e.R>;
+}
+
+// After \x: one or two hexadecimal digits; without a digit it is the character x.
+$FUNC TokX
+{
+    (e.A) = (BAD 'a string must end with an apostrophe in the same line');
+    (e.A) s.C e.R = <TokX1 (e.A) s.C <HexD s.C> e.R>;
+}
+
+$FUNC TokX1
+{
+    (e.A) s.C NONE e.R = <TokQ (e.A 'x') s.C e.R>;
+    (e.A) s.C s.H e.R = <TokX2 (e.A) s.H e.R>;
+}
+
+$FUNC TokX2
+{
+    (e.A) s.H = <TokCode (e.A) s.H>;
+    (e.A) s.H s.C e.R = <TokX3 (e.A) s.H s.C <HexD s.C> e.R>;
+}
+
+$FUNC TokX3
+{
+    (e.A) s.H s.C NONE e.R = <TokCode (e.A) s.H s.C e.R>;
+    (e.A) s.H s.C s.L e.R = <TokCode (e.A) <Add (<Mul (s.H) 16>) s.L> e.R>;
+}
+
+$FUNC TokCode
+{
+    (e.A) s.V e.R = <TokCode1 <Chr s.V> (e.A) e.R>;
+}
+
+$FUNC TokCode1
+{
+    s(:Nul:).C (e.A) e.R = (BAD 'the character with the code 0 is not allowed in a string');
+    s.C (e.A) e.R = <TokQ (e.A s.C) e.R>;
+}
+
+// The value of a hexadecimal digit or NONE.
+$FUNC HexD
+{
+    s.C = <HexD1 <Lower s.C>>;
+}
+
+$FUNC HexD1
+{
+    '0' = 0; '1' = 1; '2' = 2; '3' = 3; '4' = 4; '5' = 5; '6' = 6; '7' = 7; '8' = 8; '9' = 9;
+    'a' = 10; 'b' = 11; 'c' = 12; 'd' = 13; 'e' = 14; 'f' = 15;
+    e.X = NONE;
+}
+
+// A word: a key, a section, the sign = or Plain. It ends before a white space, a parenthesis, an apostrophe or //.
+// The result is (WORD e.Word) and the rest of the line.
+$FUNC TokW
+{
+    (e.A) = (WORD e.A);
+    (e.A) s(:Word_End:).D e.R = (WORD e.A) s.D e.R;
+    (e.A) '//' e.R = (WORD e.A) '//' e.R;
+    (e.A) '\x27' e.R = (WORD e.A) '\x27' e.R;
+    (e.A) s.C e.R = <TokW (e.A s.C) e.R>;
+}
+
+$END.

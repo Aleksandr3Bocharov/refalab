@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-11
+// 2026-12-13
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file compiler.c  ----------
@@ -698,7 +698,7 @@ int main(int argc, char *argv[])
 } // main program  end
 
 // Writes the file name into the command of the shell as one argument: in apostrophes on POSIX (an apostrophe inside is
-// written as '\'' ), in double quotes on Windows (a double quote cannot be in a file name there).
+// written as '\'' ), in double quotes on Windows (a double quote cannot be in a file name there, a pair of % is written as ^%).
 static void quote_argument(char *destination, const char *source)
 {
 #if defined POSIX
@@ -713,9 +713,18 @@ static void quote_argument(char *destination, const char *source)
             *destination++ = *source;
     *destination++ = '\'';
 #else
+    const char *first_percent = strchr(source, '%');
+    bool may_expand = first_percent != NULL && strchr(first_percent + 1, '%') != NULL;
     *destination++ = '"';
-    while (*source != '\0')
-        *destination++ = *source++;
+    for (; *source != '\0'; source++)
+        if (*source == '%' && may_expand)
+        {
+            // cmd.exe expands %name% even in double quotes: with two or more signs % each is written outside as ^%.
+            memcpy(destination, "\"^%\"", 4);
+            destination += 4;
+        }
+        else
+            *destination++ = *source;
     *destination++ = '"';
 #endif
     *destination = '\0';

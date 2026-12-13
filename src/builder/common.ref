@@ -1,0 +1,166 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-13
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, messages and the names of the directories and files of a program.
+$START BBCOMMON;
+
+$ENTRY ProgName, Fail, Shown, Root, Suffix, Suffix1, ModeDir, ExeExt, Src, OutDir, Out, ExeName, ExePath;
+$ENTRY Same, NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN;
+$ENTRY MODULE;
+$EXTERN Arg, Cp, Exit, Is_Directory_Separator, Lower, Ord, Path, Platform, Prouts, Sep, Sub, True, False;
+$EXTERN Windows, POSIX;
+$EMPTY NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE;
+// The characters that cannot be in a name of a file (the names of the program and of the modules): the control characters
+// (the codes 0..31) and the characters of the paths and of the shells in Windows; they are not allowed on any platform,
+// so that a manifest is the same everywhere. The codes 0..15 are for the messages.
+$SPEC Control_Char ['\0'..'\x1f'];
+$SPEC Low_Code ['\0'..'\x0f'];
+
+// The name of this program (refalabb or refalabb_dbg): the name of the executable without the directory and ".exe".
+$FUNC ProgName
+{
+    = <StripExe <BaseName <Arg 0>>>;
+}
+
+$FUNC BaseName
+{
+    e.P = <Bn1 () e.P>;
+}
+
+$FUNC Bn1
+{
+    (e.C) = e.C;
+    (e.C) s.S e.R = <Bn2 <Is_Directory_Separator s.S> (e.C) s.S e.R>;
+}
+
+$FUNC Bn2
+{
+    True (e.C) s.S e.R = <Bn1 () e.R>;
+    False (e.C) s.S e.R = <Bn1 (e.C s.S) e.R>;
+}
+
+$FUNC StripExe
+{
+    e.N = <StripExe1 (<Lower e.N>) e.N>;
+}
+
+$FUNC StripExe1
+{
+    (e.L '.exe') e.N s.A s.B s.C s.D = e.N;
+    (e.L) e.N = e.N;
+}
+
+$FUNC Fail
+{
+    e.M = <Prouts <ProgName> ': error: ' <Shown e.M>> <Exit 1>;
+}
+
+// A text for a message: the control characters are written as \n \t \r \v \f \b or \xhh, so that a message with a name
+// that has a line break is in one line and every character is seen.
+$FUNC Shown
+{
+    = ;
+    s(:Control_Char:).C e.R = <ShownCtl s.C <Ord s.C>> <Shown e.R>;
+    s.C e.R = s.C <Shown e.R>;
+}
+
+$FUNC ShownCtl
+{
+    s.C 8 = '\\b';
+    s.C 9 = '\\t';
+    s.C 10 = '\\n';
+    s.C 11 = '\\v';
+    s.C 12 = '\\f';
+    s.C 13 = '\\r';
+    s(:Low_Code:).C s.N = '\\x0' <HexDigit s.N>;
+    s.C s.N = '\\x1' <HexDigit <Sub (s.N) 16>>;
+}
+
+$FUNC HexDigit
+{
+    0 = '0'; 1 = '1'; 2 = '2'; 3 = '3'; 4 = '4'; 5 = '5'; 6 = '6'; 7 = '7'; 8 = '8'; 9 = '9';
+    10 = 'a'; 11 = 'b'; 12 = 'c'; 13 = 'd'; 14 = 'e'; 15 = 'f';
+}
+
+// ***************************************************************************
+// The settings of the run are in the store: root, mode, proj, prj, verbose, name, mods, cmods, prog, lopts
+// ***************************************************************************
+
+$FUNC Root
+{
+    = <Cp 'root'>;
+}
+
+$FUNC Suffix
+{
+    = <Suffix1 <Cp 'mode'>>;
+}
+
+$FUNC Suffix1
+{
+    RELEASE = ;
+    DEBUG = '_dbg';
+}
+
+$FUNC ModeDir
+{
+    = <ModeDir1 <Cp 'mode'>>;
+}
+
+$FUNC ModeDir1
+{
+    RELEASE = 'release';
+    DEBUG = 'debug';
+}
+
+$FUNC ExeExt
+{
+    = <ExeExt1 <Platform>>;
+}
+
+$FUNC ExeExt1
+{
+    POSIX = ;
+    WINDOWS = '.exe';
+}
+
+// A file of the sources of the program.
+$FUNC Src
+{
+    e.F = <Path (<Cp 'proj'>) ('src') (e.F)>;
+}
+
+// The build directory of the current mode, of the target of clang (32 and 64 bits, other systems) and of the current
+// manifest: the programs of one directory (the manifests refalab.prj, refalab_gui.prj ...) use the same sources with
+// different options, so each has its own files.
+$FUNC OutDir
+{
+    = <Path (<Cp 'proj'>) ('build') (<ModeDir>) (<Cp 'target'>) (<Cp 'prj'>)>;
+}
+
+// A file of the build directory of the current mode, target and manifest.
+$FUNC Out
+{
+    e.F = <OutDir> <Sep> e.F;
+}
+
+$FUNC ExeName
+{
+    PROGRAM = <Cp 'name'> <Suffix> <ExeExt>;
+    DEBUGGER = <Cp 'name'> '_debugger' <Suffix> <ExeExt>;
+}
+
+$FUNC ExePath
+{
+    s.K = <Path (<Cp 'proj'>) ('bin') (<Cp 'target'>) (<ExeName s.K>)>;
+}
+
+$FUNC Same
+{
+    s.A s.A = True;
+    s.A s.B = False;
+}
+
+$END.

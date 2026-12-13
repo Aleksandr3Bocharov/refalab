@@ -1,0 +1,142 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-13
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, the linking of the program.
+$START BBLINK;
+
+$ENTRY Link;
+$EXTERN QF, Flags, MaxCommand, Lengthw, Nrel, Save_File, Feof, Cp, DropFile, ExeName, ExePath, Fail, Initiator, IsNewer, LinkFlags, Out, Path, Prouts, Q, Root, Sh;
+$EXTERN ShowLog, Stale, StampOk, Suffix, TargetLine, WriteStamp, DEBUGGER, PROGRAM, True, False;
+
+// The program is linked only if the executable file is missing, is not newer than the objects, the library of the mode or
+// the initiator, the stamp (the command of the linker with the objects and the options) differs from the current one,
+// or the executable file is newer than the stamp, i.e. it was written by someone else (another manifest with the same
+// Name uses the same file in bin).
+$FUNC Link
+{
+    s.K = <Link1 s.K (<LinkCommand s.K>)>;
+}
+
+$FUNC Link1
+{
+    s.K (e.Cmd) =
+        <Link2 s.K (e.Cmd)
+            <Stale (<ExePath s.K>) <ObjDeps>
+                (<Path (<Root>) ('lib') ('librefalab' <Suffix> '.a')>)
+                (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>)>
+            <StampOk (<LinkStamp s.K>) (e.Cmd) (<TargetLine>)>
+            <IsNewer (<ExePath s.K>) (<LinkStamp s.K>)>>;
+}
+
+$FUNC Link2
+{
+    s.K (e.Cmd) False True False = <Prouts '  up to date ' <ExePath s.K>>;
+    s.K (e.Cmd) s.A s.B s.C = <LinkDo s.K (e.Cmd)>;
+}
+
+$FUNC LinkStamp
+{
+    s.K = <Out <ExeName s.K> '.stamp'>;
+}
+
+$FUNC LinkArgs
+{
+    s.K = ('-o') (<ExePath s.K>) <ObjDeps> <LinkFlags s.K>;
+}
+
+$FUNC LinkCommand
+{
+    s.K = 'clang' <Flags <LinkArgs s.K>> <LinkRedirect s.K>;
+}
+
+$FUNC LinkRedirect
+{
+    s.K = ' > ' <QF <Out <LinkLog s.K>>> ' 2>&1';
+}
+
+// The objects of the modules, each in structure brackets (the dependencies of the executable file).
+$FUNC ObjDeps
+{
+    = <ObjDepsRef <Cp 'mods'>> <ObjDepsC <Cp 'cmods'>>;
+}
+
+$FUNC ObjDepsRef
+{
+    = ;
+    (e.M) e.R = (<Out e.M '.o'>) <ObjDepsRef e.R>;
+}
+
+$FUNC ObjDepsC
+{
+    = ;
+    (e.M) e.R = (<Out e.M '.c.o'>) <ObjDepsC e.R>;
+}
+
+$FUNC LinkDo
+{
+    s.K (e.Cmd) =
+        <Prouts '  link      ' <ExePath s.K>>
+        <DropFile <LinkStamp s.K>>
+        <LinkDo2 s.K (e.Cmd) <LinkRun <Nrel (<Count <Lengthw e.Cmd>>) <MaxCommand>> s.K (e.Cmd)>>;
+}
+
+// A command that is too long (many modules) is replaced by a response file of clang with the same arguments.
+$FUNC Count
+{
+    s.N e.X = s.N;
+}
+
+$FUNC LinkRun
+{
+    '>' (e.X) s.Y s.K (e.Cmd) = <LinkRsp s.K <Out <ExeName s.K> '.rsp'>>;
+    s.R (e.X) s.Y s.K (e.Cmd) = <Sh e.Cmd>;
+}
+
+$FUNC LinkRsp
+{
+    s.K e.F = <LinkRsp1 s.K (e.F) <Save_File 1 (e.F) <RspLines <LinkArgs s.K>>>>;
+}
+
+$FUNC LinkRsp1
+{
+    s.K (e.F) = <LinkRsp2 s.K (e.F)>;
+    s.K (e.F) Feof = <LinkRsp2 s.K (e.F)>;
+    s.K (e.F) e.X = <Fail 'cannot write ' e.F>;
+}
+
+$FUNC LinkRsp2
+{
+    s.K (e.F) = <Sh 'clang ' <Q '@' e.F> <LinkRedirect s.K>>;
+}
+
+// An argument in a line of a response file: in double quotes, a backslash before a backslash and a double quote.
+$FUNC RspLines
+{
+    = ;
+    (e.A) e.R = ('"' <RspEsc e.A> '"') <RspLines e.R>;
+}
+
+$FUNC RspEsc
+{
+    = ;
+    '\\' e.R = '\\\\' <RspEsc e.R>;
+    '"' e.R = '\\"' <RspEsc e.R>;
+    s.C e.R = s.C <RspEsc e.R>;
+}
+
+// The link logs of the program and of its debugger are separate: the build of one does not overwrite the log of the other.
+$FUNC LinkLog
+{
+    PROGRAM = 'link.log';
+    DEBUGGER = 'link_debugger.log';
+}
+
+$FUNC LinkDo2
+{
+    s.K (e.Cmd) 0 = <WriteStamp (<LinkStamp s.K>) (e.Cmd) (<TargetLine>)>;
+    s.K (e.Cmd) e.N = <ShowLog <Out <LinkLog s.K>>> <Fail 'link failed'>;
+}
+
+$END.

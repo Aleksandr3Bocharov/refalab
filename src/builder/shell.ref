@@ -1,0 +1,221 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-13
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, quoting and execution of the commands of the operating system.
+$START BBSHELL;
+
+$ENTRY Q, QF, MaxCommand, Sh, ShowLog;
+$EXTERN Lengthw, Nrel, Cp, Fail, Load_File, Platform, Prouts, System, ON, OFF, True, False, NULL, Windows, POSIX, EOF;
+$SPEC Line_Break '\n\r';
+// The characters that need no quotes in an argument of a command: on POSIX and on Windows (the sign =, the comma and the
+// backslash are special for cmd.exe or for sh, so they are not in the sets where they matter).
+$SPEC Safe_Posix ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+=:,@/%';
+$SPEC Safe_Windows ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+:@/\\';
+// The special characters of cmd.exe.
+$SPEC Cmd_Meta '()%!^"<>&|';
+
+// ***************************************************************************
+// The quoting of the arguments of a command. The commands are run by the function System, that is, by sh (POSIX) or by
+// cmd.exe (Windows), which read the line again: a space separates the arguments, and characters like $ ; & | < > ( ) ' "
+// are special. <Q e.Argument> gives the argument in the form that the shell passes to the program as it is.
+// POSIX: the argument is in apostrophes, an apostrophe inside is written as '\'' (nothing else is special in apostrophes).
+// Windows: a command is read twice, by cmd.exe and then by the C library of the program. The argument is in double quotes
+// by the rules of the C library: a double quote is written as \", the backslashes before it (and before the closing quote)
+// are doubled. cmd.exe does not know \", so an argument with a double quote or % is also protected by ^ (see Caret).
+// The path of a program and of a file of a redirection is quoted by QF. An argument of safe characters only is not quoted.
+// ***************************************************************************
+
+$FUNC Q
+{
+    e.A = <Q1 <Platform> e.A>;
+}
+
+$FUNC Q1
+{
+    POSIX e.A = <Q2 <SafePosix e.A> POSIX e.A>;
+    WINDOWS e.A = <QW <SafeWindows e.A> e.A>;
+}
+
+$FUNC Q2
+{
+    True s.P e.A = e.A;
+    False POSIX e.A = '\x27' <QPosix e.A> '\x27';
+}
+
+// An argument for a program on Windows: first the quotes of the C library of the program, then, if the argument has
+// a double quote or %, the protection from cmd.exe (see Caret).
+$FUNC QW
+{
+    True e.A = e.A;
+    False e.A = <QW1 <NeedCaret e.A> '"' <QWindows () e.A> '"'>;
+}
+
+$FUNC QW1
+{
+    False e.Q = e.Q;
+    True e.Q = <Caret e.Q>;
+}
+
+$FUNC NeedCaret
+{
+    = False;
+    '"' e.R = True;
+    '%' e.R = True;
+    s.C e.R = <NeedCaret e.R>;
+}
+
+// Every special character of cmd.exe gets ^, so cmd.exe never sees a quoted part and passes the text as it is (without
+// the signs ^). The character after % gets ^ too: then the name between two signs % begins with ^, there is no such
+// variable, and %name% is not expanded.
+$FUNC Caret
+{
+    = ;
+    '%' e.R = '^%' <AfterPercent e.R>;
+    s(:Cmd_Meta:).C e.R = '^' s.C <Caret e.R>;
+    s.C e.R = s.C <Caret e.R>;
+}
+
+$FUNC AfterPercent
+{
+    = ;
+    s(:Cmd_Meta:).C e.R = <Caret s.C e.R>;
+    s.C e.R = '^' s.C <Caret e.R>;
+}
+
+// <QF e.Path>: the path of the program of a command or of a file of a redirection. cmd.exe reads these itself, so
+// on Windows they need real double quotes (a path cannot have a double quote); if there are two or more signs %, each
+// of them is written outside the quotes as ^%.
+$FUNC QF
+{
+    e.A = <QF1 <Platform> e.A>;
+}
+
+$FUNC QF1
+{
+    POSIX e.A = <Q e.A>;
+    WINDOWS e.A = <QF2 <SafeWindows e.A> e.A>;
+}
+
+$FUNC QF2
+{
+    True e.A = e.A;
+    False e.A = '"' <QFPair e.A> '"';
+}
+
+// cmd.exe expands only %name%, between two signs %; one sign % stays as it is inside the quotes.
+$FUNC QFPair
+{
+    e.A '%' e.B '%' e.C = <QFPercent e.A '%' e.B '%' e.C>;
+    e.A = e.A;
+}
+
+$FUNC QFPercent
+{
+    = ;
+    '%' e.R = '"^%"' <QFPercent e.R>;
+    s.C e.R = s.C <QFPercent e.R>;
+}
+
+$FUNC SafePosix
+{
+    = False;
+    s(:Safe_Posix:).C = True;
+    s(:Safe_Posix:).C e.R = <SafePosix1 e.R>;
+    e.A = False;
+}
+
+$FUNC SafePosix1
+{
+    = True;
+    e.R = <SafePosix e.R>;
+}
+
+$FUNC SafeWindows
+{
+    = False;
+    s(:Safe_Windows:).C = True;
+    s(:Safe_Windows:).C e.R = <SafeWindows1 e.R>;
+    e.A = False;
+}
+
+$FUNC SafeWindows1
+{
+    = True;
+    e.R = <SafeWindows e.R>;
+}
+
+$FUNC QPosix
+{
+    = ;
+    '\x27' e.R = '\x27\\\x27\x27' <QPosix e.R>;
+    s.C e.R = s.C <QPosix e.R>;
+}
+
+// (e.B) is the run of backslashes just before the current character.
+$FUNC QWindows
+{
+    (e.B) = e.B e.B;
+    (e.B) '"' e.R = e.B e.B '\\"' <QWindows () e.R>;
+    (e.B) '\\' e.R = <QWindows (e.B '\\') e.R>;
+    (e.B) s(:Line_Break:).C e.R = <Fail 'cmd.exe cannot take a line break in a command (an argument has it)'>;
+    (e.B) s.C e.R = e.B s.C <QWindows () e.R>;
+}
+
+// Executes a command of the operating system, prints it in the verbose mode; the result is the exit code.
+$FUNC Sh
+{
+    e.C = <ShLen <Lengthw e.C>>;
+}
+
+// A command longer than Max_Command characters cannot be executed (cmd.exe and the function System have this limit).
+$FUNC ShLen
+{
+    s.N e.C = <ShLen1 <Nrel (s.N) <MaxCommand>> e.C>;
+}
+
+$FUNC ShLen1
+{
+    '>' (e.X) s.Y e.C = <Fail 'the command is too long for the operating system: ' e.C>;
+    s.R (e.X) s.Y e.C = <Sh1 <Cp 'verbose'> e.C>;
+}
+
+$FUNC MaxCommand
+{
+    = 8000;
+}
+
+$FUNC Sh1
+{
+    ON e.C = <Prouts '    ' e.C> <Sh2 <Platform> e.C>;
+    OFF e.C = <Sh2 <Platform> e.C>;
+}
+
+// cmd.exe /c removes the first and the last double quote of a command that begins with a double quote, so the whole
+// command is put in one more pair of them on Windows.
+$FUNC Sh2
+{
+    POSIX e.C = <System e.C>;
+    WINDOWS e.C = <System '"' e.C '"'>;
+}
+
+// Prints the log file of a failed step.
+$FUNC ShowLog
+{
+    e.F = <ShowLog1 <Load_File 2 e.F>>;
+}
+
+$FUNC ShowLog1
+{
+    e.M NULL = ;
+    e.L s(:EOF:).R e.C = <Lines e.L>;
+}
+
+$FUNC Lines
+{
+    = ;
+    (e.A) e.R = <Prouts '    ' e.A> <Lines e.R>;
+}
+
+$END.

@@ -1,0 +1,192 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-13
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, the options of the compilers and of the linker.
+$START BBOPTIONS;
+
+$ENTRY StdLL, StdC, LLRequired, CRequired, CInclude, LinkFlags, Initiator, IsPlainAtom, ModPlain;
+$ENTRY ModEntries, ModOpts, LinkOpts, Opts, Flags;
+$EXTERN Cp, GetAll, Path, Platform, ProjPath, Q, Root, Suffix, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF;
+$EXTERN EQ, PLAIN, MODULE, Windows, POSIX;
+
+// ***************************************************************************
+// The environment of RefalAB: the values that the scripts used to take from the environment variables
+// ***************************************************************************
+
+// The standard options (the lowest layer, a manifest may extend or replace them, see the manifest below):
+// an expression of atoms (e.A), one atom for an option.
+// The options of clang for the LLVM IR of a RefalAB module.
+$FUNC StdLL
+{
+    RELEASE = ('-O2');
+    DEBUG = ('-O0') ('-g');
+}
+
+// The options of the C compiler for the modules in C.
+$FUNC StdC
+{
+    RELEASE = ('-pipe') ('-Wall') ('-O2');
+    DEBUG = ('-pipe') ('-Wall') ('-O0') ('-g');
+}
+
+// The options that the modules need for the RefalAB system: -Wno-override-module for the LLVM IR; -DPOSIX (on POSIX),
+// -Dmdebug (in the debug mode) and -I<RefalAB>/include for the modules in C. A manifest removes them only by the word Plain
+// after the sign = (a module that does not use RefalAB); s.Plain is ON or OFF, see PlainOf.
+$FUNC LLRequired
+{
+    ON = ;
+    OFF = ' -Wno-override-module';
+}
+
+$FUNC CRequired
+{
+    ON = ;
+    OFF = <PosixDefine <Platform>> <DebugDefine <Cp 'mode'>>;
+}
+
+// The directory of the RefalAB headers is the last of the directories -I (the compiler takes the first header found).
+$FUNC CInclude
+{
+    ON = ;
+    OFF = ' ' <Q '-I' <Path (<Root>) ('include')>>;
+}
+
+$FUNC DebugDefine
+{
+    RELEASE = ;
+    DEBUG = ' -Dmdebug';
+}
+
+$FUNC PosixDefine
+{
+    POSIX = ' -DPOSIX';
+    WINDOWS = ;
+}
+
+// The arguments of the linker (a term for each one): the initiator (standard or debugger), the library of the mode and the platform options.
+$FUNC LinkFlags
+{
+    s.K =
+        (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>)
+        ('-L' <Path (<Root>) ('lib')>)
+        ('-lrefalab' <Suffix>)
+        <Cp 'lopts'>
+        <LinkPlatform <Platform>>;
+}
+
+$FUNC Initiator
+{
+    PROGRAM = 'refalab_initiator';
+    DEBUGGER = 'refalab_debugger';
+}
+
+// The end of the command of the linker. On Windows (MinGW) -Wl,-Bstatic is before -pthread and the default libraries
+// of the compiler, so they, including the threads library (winpthread), are always linked statically, and the executable
+// file does not need their DLLs. The libraries before it are linked as on POSIX: a dynamic library if there is one,
+// otherwise a static one; a library that must be static is written in LFlags between -Wl,-Bstatic and -Wl,-Bdynamic.
+$FUNC LinkPlatform
+{
+    POSIX = ;
+    WINDOWS = ('-Wl,-Bstatic') ('-pthread');
+}
+
+// ---------------------------------------------------------------------------
+// The options
+// ---------------------------------------------------------------------------
+
+// The atoms of the options with the key e.K: (e.Cur) are the atoms of the layers below; the entries with the key e.K
+// add their atoms, and the entry that begins with = replaces everything collected before it.
+$FUNC Fold
+{
+    (e.K) (e.Cur) = e.Cur;
+    (e.K) (e.Cur) ((e.K) (e.At) (EQ) e.B) e.R = <Fold (e.K) (<StripPlain e.B>) e.R>;
+    (e.K) (e.Cur) ((e.K) (e.At) e.B) e.R = <Fold (e.K) (e.Cur e.B) e.R>;
+    (e.K) (e.Cur) (e.X) e.R = <Fold (e.K) (e.Cur) e.R>;
+}
+
+// The word Plain after the sign =: the options that the modules need for the RefalAB system are not added (see CRequired).
+// The state is that of the last entry with =: it is ON if that entry has Plain; the entries that add options keep it.
+$FUNC PlainOf
+{
+    (e.K) s.P = s.P;
+    (e.K) s.P ((e.K) (e.At) (EQ) e.B) e.R = <PlainOf (e.K) <HasPlain e.B> e.R>;
+    (e.K) s.P (e.X) e.R = <PlainOf (e.K) s.P e.R>;
+}
+
+$FUNC HasPlain
+{
+    = OFF;
+    (e.A) e.R = <IsPlainAtom e.A>;
+}
+
+$FUNC IsPlainAtom
+{
+    PLAIN = ON;
+    e.A = OFF;
+}
+
+$FUNC StripPlain
+{
+    = ;
+    (e.A) e.R = <StripPlain1 <IsPlainAtom e.A> (e.A) e.R>;
+}
+
+$FUNC StripPlain1
+{
+    ON (e.A) e.R = e.R;
+    OFF (e.A) e.R = (e.A) e.R;
+}
+
+// The state of Plain for the options with the key e.K of a module (a file with the extension).
+$FUNC ModPlain
+{
+    (e.K) (e.F) = <PlainOf (e.K) OFF <Cp 'prog'> <ModEntries (e.F) <Cp 'prog'>>>;
+}
+
+// The entries of the module e.F (a file with the extension) in the program e.E.
+$FUNC ModEntries
+{
+    (e.F) = ;
+    (e.F) (MODULE (e.At) (e.F) e.X) e.R = e.X <ModEntries (e.F) e.R>;
+    (e.F) (e.X) e.R = <ModEntries (e.F) e.R>;
+}
+
+// The options of a module: the standard ones (e.S), the entries of the program, then the entries of the module.
+$FUNC ModOpts
+{
+    (e.K) (e.S) (e.F) = <Fold (e.K) (e.S) <Cp 'prog'> <ModEntries (e.F) <Cp 'prog'>>>;
+}
+
+// The options of the linker: the directories, the libraries and the other options of the program.
+$FUNC LinkOpts
+{
+    e.E = <OptArgs ('-L') <GetAll ('libdirs') e.E>> <LibArgs <GetAll ('libs') e.E>> <Fold ('lflags') () e.E>;
+}
+
+// A prefix and a directory for each atom; a relative directory is relative to the directory of the program.
+$FUNC Opts
+{
+    (e.P) e.R = <Flags <OptArgs (e.P) e.R>>;
+}
+
+$FUNC OptArgs
+{
+    (e.P) = ;
+    (e.P) (e.A) e.R = (e.P <ProjPath e.A>) <OptArgs (e.P) e.R>;
+}
+
+$FUNC LibArgs
+{
+    = ;
+    (e.A) e.R = ('-l' e.A) <LibArgs e.R>;
+}
+
+$FUNC Flags
+{
+    = ;
+    (e.A) e.R = ' ' <Q e.A> <Flags e.R>;
+}
+
+$END.

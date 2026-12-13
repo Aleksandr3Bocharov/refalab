@@ -1,0 +1,120 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-13
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, operations on the paths.
+$START BBPATHS;
+
+$ENTRY Sep, Path, StripTrail, DirName, HasSep, ParentOf, ProjPath;
+$EXTERN Cp, Directory_Separator, Is_Directory_Separator, True, False;
+
+// ***************************************************************************
+// Paths
+// ***************************************************************************
+
+$FUNC Sep
+{
+    = <Directory_Separator>;
+}
+
+// <Path (e.A) (e.B) ...> - the parts of a path joined with the directory separator.
+$FUNC Path
+{
+    (e.A) = e.A;
+    (e.A) e.R = e.A <Sep> <Path e.R>;
+}
+
+// Removes the trailing directory separators (but not the only character).
+$FUNC StripTrail
+{
+    e.X s.S = <StripTrail1 <Is_Directory_Separator s.S> (e.X) s.S>;
+    e.X = e.X;
+}
+
+$FUNC StripTrail1
+{
+    True () s.S = s.S;
+    True (e.X) s.S = <StripTrail e.X>;
+    False (e.X) s.S = e.X s.S;
+}
+
+// The directory part of a path (without the last separator); empty if the path has no separator.
+$FUNC DirName
+{
+    e.P = <Dn1 () () e.P>;
+}
+
+$FUNC Dn1
+{
+    (e.D) (e.C) = <DirTrim e.D>;
+    (e.D) (e.C) s.S e.R = <Dn2 <Is_Directory_Separator s.S> (e.D) (e.C) s.S e.R>;
+}
+
+$FUNC Dn2
+{
+    True (e.D) (e.C) s.S e.R = <Dn1 (e.D e.C s.S) () e.R>;
+    False (e.D) (e.C) s.S e.R = <Dn1 (e.D) (e.C s.S) e.R>;
+}
+
+// e.D ends with a separator or is empty: removes the separator, the root directory stays as it is.
+$FUNC DirTrim
+{
+    = ;
+    s.A = s.A;
+    e.X s.S = e.X;
+}
+
+$FUNC HasSep
+{
+    = False;
+    s.C e.R = <HasSep1 <Is_Directory_Separator s.C> e.R>;
+}
+
+$FUNC HasSep1
+{
+    True e.R = True;
+    False e.R = <HasSep e.R>;
+}
+
+// The parent directory of a directory path.
+$FUNC ParentOf
+{
+    = ;
+    '.' = '..';
+    '..' = '..' <Sep> '..';
+    e.D = <ParentOf1 (e.D) <DirName e.D>>;
+}
+
+$FUNC ParentOf1
+{
+    (e.D) = '.';
+    (e.D) e.P = e.P;
+}
+
+$FUNC ProjPath
+{
+    e.A = <ProjPath1 <IsAbs e.A> e.A>;
+}
+
+$FUNC ProjPath1
+{
+    True e.A = e.A;
+    False e.A = <Path (<Cp 'proj'>) (e.A)>;
+}
+
+// An absolute path: it starts with a directory separator or with a drive letter and a colon.
+$FUNC IsAbs
+{
+    = False;
+    s.S e.R = <IsAbs1 <Is_Directory_Separator s.S> s.S e.R>;
+}
+
+$FUNC IsAbs1
+{
+    True s.S e.R = True;
+    False s.S ':' e.R = True;
+    False s.S e.R = False;
+}
+
+$END.

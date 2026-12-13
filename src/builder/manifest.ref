@@ -1,0 +1,490 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-13
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, the manifest of the program: the tree, its check and its entries.
+$START BBMANIFEST;
+
+$ENTRY LoadProject, ManifestPath, GetAll;
+$EXTERN Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Rp, Same, Shown, TokAll, NONE;
+$EXTERN RELEASE, DEBUG, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, True, False, NULL, Feof;
+$EXTERN Ferror, Windows, POSIX;
+$EMPTY ENTRY, KEY, ATOM, REFMOD, CMOD, PROG, MODC;
+$SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
+
+// ***************************************************************************
+// The manifest refalab.prj: data in the form of RefalAB expressions, a list of entries (Key atom ...).
+// Only the keys of the entries, the names of the sections, the sign = and the word Plain are written as words, without
+// apostrophes. Every other atom (a name, a file, a path, an option, a library) is a string in apostrophes.
+//     (Name 'hello')           the name of the program (and of its executable); required
+//     (Modules 'hello' 'util') the RefalAB modules: src/hello.ref, src/util.ref (without the extension); required
+//     (CModules 'prim')        the modules of primary functions in C: src/prim.c; optional
+// The options of the compilers and of the linker (optional; a path may be absolute or relative to the directory of
+// the program; the paths may have spaces, every argument is quoted for the shell, see Q):
+//     (IncludeDirs 'inc')      the directories of header files: -I<dir> for the modules in C (in the command: first the directories
+//                              of the module, then of the program, then <RefalAB>/include; the compiler takes the first header found)
+//     (CFlags '-DX' '-Wextra') the options of the C compiler
+//     (LLFlags '-O1')          the options of clang for the LLVM IR of the RefalAB modules
+//     (LibDirs 'lib')          the directories of libraries: -L<dir>
+//     (Libs 'raylib' 'm')      the libraries: -lraylib -lm (they are put after the objects and after the RefalAB library)
+//     (LFlags '-fuse-ld=lld')  the options of the linker
+// The options are collected in layers: the standard options of the mode (CFlags: -pipe -Wall -O2; LLFlags: -O2),
+// then the entries of the program, then the entries of the module, in the order of writing. An entry adds its atoms
+// to the options of the layers below. If the first atom of an entry is the sign =, the entry replaces them: everything collected
+// before it is dropped. The sign = is allowed only as the first atom in CFlags, LLFlags and LFlags. The options that the modules need
+// for the RefalAB system (-DPOSIX, -Dmdebug in the debug mode, -I<RefalAB>/include, -Wno-override-module) are added
+// even after =, unless the word Plain is the next atom after =: (CFlags = Plain '-Wall' '-O2'). Plain is for a module that
+// does not use RefalAB; it is allowed only after = in CFlags and LLFlags. The last entry with = decides: Plain stays
+// until another entry with = (without Plain) replaces it; the entries that add options do not change it.
+// The sections (Posix ...), (Windows ...), (Release ...) and (Debug ...) contain entries, which are used only on this platform
+// or in this mode; they may be nested one in another and may be in a module:
+//     (Libs 'raylib' 'm')
+//     (Windows (Libs 'opengl32' 'gdi32' 'winmm') (LibDirs 'F:\\raylib\\lib'))
+//     (Debug (CFlags '-fsanitize=address') (LFlags '-fsanitize=address'))
+// The entry (Module 'file' entries ...) has the options of one module ('file' is a name with the extension: 'gui.c' or 'util.ref'
+// from Modules or CModules): CFlags and IncludeDirs for a module in C, LLFlags for a RefalAB module.
+//     (Module 'gui.c' (CFlags = Plain '-Wall' '-O3') (Windows (CFlags '-DWIN_GUI')))
+// A string in apostrophes is written as in a RefalAB program: '' (two apostrophes) inside a string or alone is the apostrophe
+// character (alone it is one character, '''' are two), \\ is one backslash (in a Windows path write each backslash twice, or use /), \xhh is a character
+// with a hexadecimal code, and any other character after a backslash is itself. An octal code \ooo (up to three
+// digits) is allowed too. The escapes \n \t \v \r \f \b (control characters) are allowed too; only the character with the code 0 (\0, \x00, \000) is not allowed. On Windows a line break in an argument is an error when the command is made (cmd.exe cannot take it). A string must end with an apostrophe in the same line,
+// and after it there must be a white space, a parenthesis or the end of the line. // outside the strings starts a comment;
+// inside a string it is a text.
+// ***************************************************************************
+
+$FUNC LoadProject
+{
+    = <LoadP1 <Load_File 1 <ManifestPath>>>;
+}
+
+$FUNC ManifestPath
+{
+    = <Path (<Cp 'proj'>) (<Cp 'prj'>)>;
+}
+
+$FUNC LoadP1
+{
+    e.M NULL = <Fail 'cannot read the manifest ' <ManifestPath> ': ' e.M>;
+    e.L Feof = <LoadP2 <Top <TokAll 1 e.L>>>;
+    e.L Ferror e.C = <Fail 'error while reading the manifest ' <ManifestPath>>;
+}
+
+// A mistake in the manifest at the position s.Line s.Column: the message begins with path:line:column:.
+$FUNC MErr
+{
+    s.L s.C e.M = <Fail <ManifestPath> ':' <Symb 10 s.L> ':' <Symb 10 s.C> ': ' e.M>;
+}
+
+// The terms into the tree of the manifest: a sequence of (ENTRY s.L s.C e.Items); an item is (KEY s.L s.C e.Word),
+// (ATOM s.L s.C e.String) or (ENTRY s.L s.C e.Items). The result ends with (BAD s.L s.C e.Message) if there is a mistake.
+$FUNC Top
+{
+    = ;
+    (BAD e.M) = (BAD e.M);
+    (OPEN s.L s.C) e.R = <Top1 (s.L s.C) <Items (s.L s.C) () e.R>>;
+    (s.T s.L s.C e.X) e.R =
+        (BAD s.L s.C 'an entry must begin with the parenthesis ( and there is no entry outside the parentheses');
+}
+
+$FUNC Top1
+{
+    (e.P) (BAD e.M) = (BAD e.M);
+    (e.P) (e.I) e.R = (ENTRY e.P e.I) <Top e.R>;
+}
+
+// The items up to the closing parenthesis: (e.Open) is the position of the opening one.
+// The result is (e.Items) e.RestOfTerms or (BAD s.L s.C e.Message).
+$FUNC Items
+{
+    (e.O) (e.A) = (BAD e.O 'this parenthesis is not closed');
+    (e.O) (e.A) (CLOSE e.P) e.R = (e.A) e.R;
+    (e.O) (e.A) (BAD e.M) = (BAD e.M);
+    (e.O) (e.A) (WORD e.W) e.R = <Items (e.O) (e.A (KEY e.W)) e.R>;
+    (e.O) (e.A) (STR e.S) e.R = <Items (e.O) (e.A (ATOM e.S)) e.R>;
+    (e.O) (e.A) (OPEN e.P) e.R = <Items2 (e.O) (e.A) (e.P) <Items (e.P) () e.R>>;
+}
+
+$FUNC Items2
+{
+    (e.O) (e.A) (e.P) (BAD e.M) = (BAD e.M);
+    (e.O) (e.A) (e.P) (e.S) e.R = <Items (e.O) (e.A (ENTRY e.P e.S)) e.R>;
+}
+
+$FUNC LoadP2
+{
+    e.A (BAD s.L s.C e.M) = <MErr s.L s.C e.M>;
+    e.T = <Validate PROG e.T> <LoadP3 (<Flatten e.T>)>;
+}
+
+// ---------------------------------------------------------------------------
+// The check of the whole tree, including the sections of other platforms and modes, so that a mistake is found
+// on any platform. s.C is the context: PROG (the entries of the program) or MODC (the entries of a module).
+// ---------------------------------------------------------------------------
+
+$FUNC Validate
+{
+    s.X = ;
+    s.X (ENTRY s.L s.C (KEY s.KL s.KC e.K) e.I) e.R = <Valid1 s.X (s.L s.C) (<Lower e.K>) (e.I)> <Validate s.X e.R>;
+    s.X (ENTRY s.L s.C e.Y) e.R = <MErr s.L s.C 'an entry must begin with a key, a word without apostrophes'>;
+    s.X (ATOM s.L s.C e.A) e.R = <MErr s.L s.C 'only entries are allowed here, not the string ' e.A>;
+    s.X (KEY s.L s.C e.A) e.R = <MErr s.L s.C 'only entries are allowed here, not the word ' e.A>;
+}
+
+$FUNC Valid1
+{
+    PROG (e.At) ('module') (e.I) = <ValidMod (e.At) e.I>;
+    MODC (s.L s.C) ('module') (e.I) = <MErr s.L s.C 'the entry Module cannot be inside another Module'>;
+    s.X (e.At) (e.K) (e.I) = <Valid2 <Section e.K> s.X (e.At) (e.K) (e.I)>;
+}
+
+// A section contains entries; any other entry contains atoms with a known key.
+$FUNC Valid2
+{
+    True s.X (e.At) (e.K) (e.I) = <Validate s.X e.I>;
+    False s.X (e.At) (e.K) (e.I) = <CheckKey <Known s.X e.K> (e.At) (e.K)> <Valid3 (e.K) <Atoms (e.K) e.I>>;
+}
+
+$FUNC Valid3
+{
+    (e.K) e.A = <CheckEq (e.K) e.A> <CheckPlain (e.K) e.A> <CheckNames <NameKey e.K> (e.K) e.A>;
+}
+
+// The names of the program and of the modules are names of files: a character that cannot be in a file name is an error.
+$FUNC NameKey
+{
+    'name' = True;
+    'modules' = True;
+    'cmodules' = True;
+    e.K = False;
+}
+
+$FUNC CheckNames
+{
+    False (e.K) e.A = ;
+    True (e.K) e.A = <CheckNames1 (e.K) e.A>;
+}
+
+$FUNC CheckNames1
+{
+    (e.K) = ;
+    (e.K) (s.L s.C EQ) e.R = <CheckNames1 (e.K) e.R>;
+    (e.K) (s.L s.C PLAIN) e.R = <CheckNames1 (e.K) e.R>;
+    (e.K) (s.L s.C e.A) e.R = <CheckName (s.L s.C) (e.K) (e.A)> <CheckNames1 (e.K) e.R>;
+}
+
+$FUNC CheckName
+{
+    (e.At) (e.K) (e.A) = <CheckName1 <BadChar e.A> (e.At) (e.K) (e.A)>;
+}
+
+$FUNC CheckName1
+{
+    NONE (e.At) (e.K) (e.A) = <CheckEdge (e.At) (e.K) (e.A)>;
+    s.C (s.L s.P) (e.K) (e.A) =
+        <MErr s.L s.P 'the name "' e.A '" in the entry ' e.K ' has the character ' <Shown s.C>
+            ' that cannot be in a name of a file'>;
+}
+
+// A space at the beginning or at the end of a name is a mistake that is not seen, and a space or a period at the end
+// is cut off by Windows, so these names are errors on any platform.
+$FUNC CheckEdge
+{
+    (e.At) (e.K) (' ' e.R) = <EdgeFail (e.At) (e.K) (' ' e.R) 'begins with a space'>;
+    (e.At) (e.K) (e.R ' ') = <EdgeFail (e.At) (e.K) (e.R ' ') 'ends with a space'>;
+    (e.At) (e.K) (e.R '.') = <EdgeFail (e.At) (e.K) (e.R '.') 'ends with a period'>;
+    (e.At) (e.K) (e.A) = ;
+}
+
+$FUNC EdgeFail
+{
+    (s.L s.C) (e.K) (e.A) e.W =
+        <MErr s.L s.C 'the name "' e.A '" in the entry ' e.K ' ' e.W ' (it is not allowed in a name of a file)'>;
+}
+
+// The first character that cannot be in a name of a file, or NONE.
+$FUNC BadChar
+{
+    = NONE;
+    s(:Bad_Name_Char:).C e.R = s.C;
+    s.C e.R = <BadChar e.R>;
+}
+
+$FUNC ValidMod
+{
+    (e.At) (ATOM s.L s.C e.F) e.E = <CheckName (s.L s.C) ('module') (e.F)> <Validate MODC e.E>;
+    (s.L s.C) e.X = <MErr s.L s.C 'the entry Module needs the name of a file in apostrophes, for example (Module \x27gui.c\x27 ...)'>;
+}
+
+$FUNC Section
+{
+    'posix' = True;
+    'windows' = True;
+    'release' = True;
+    'debug' = True;
+    e.K = False;
+}
+
+// ---------------------------------------------------------------------------
+// The tree into the flat entries of this platform and mode: ((e.Key) (s.L s.C) (e.Atom) ...) with the key and the position of the entry
+// and (MODULE (e.File) e.Entries) for (Module ...). The sections of other platforms and modes are dropped.
+// ---------------------------------------------------------------------------
+
+$FUNC Flatten
+{
+    = ;
+    (ENTRY s.L s.C (KEY s.KL s.KC e.K) e.I) e.R = <Flat1 (<Lower e.K>) (s.L s.C) (e.I) e.R>;
+}
+
+$FUNC Flat1
+{
+    ('module') (e.At) (e.I) e.R = <FlatMod (e.At) e.I> <Flatten e.R>;
+    (e.K) (e.At) (e.I) e.R = <Flat2 <Cond e.K> (e.K) (e.At) (e.I) e.R>;
+}
+
+$FUNC Flat2
+{
+    True (e.K) (e.At) (e.I) e.R = <Flatten e.I> <Flatten e.R>;
+    False (e.K) (e.At) (e.I) e.R = <Flatten e.R>;
+    NONE (e.K) (e.At) (e.I) e.R = ((e.K) (e.At) <Unplaced <Atoms (e.K) e.I>>) <Flatten e.R>;
+}
+
+// The atoms without their positions.
+$FUNC Unplaced
+{
+    = ;
+    (s.L s.C e.A) e.R = (e.A) <Unplaced e.R>;
+}
+
+// Is the key a section of this platform and mode: True or False; NONE if it is not a section.
+$FUNC Cond
+{
+    'posix' = <Same POSIX <Platform>>;
+    'windows' = <Same WINDOWS <Platform>>;
+    'release' = <Same RELEASE <Cp 'mode'>>;
+    'debug' = <Same DEBUG <Cp 'mode'>>;
+    e.K = NONE;
+}
+
+// A word in the place of an atom: only the sign = and the word Plain are written without apostrophes.
+$FUNC BareWord
+{
+    (s.L s.C) (e.K) (e.W) '=' = (s.L s.C EQ);
+    (s.L s.C) (e.K) (e.W) 'plain' = (s.L s.C PLAIN);
+    (s.L s.C) (e.K) (e.W) e.Low =
+        <MErr s.L s.C 'the word ' e.W ' in the entry ' e.K ' must be a string in apostrophes (only = and Plain are written without them)'>;
+}
+
+// The atoms of a simple entry with their positions: a string is (s.L s.C e.String), the sign = is (s.L s.C EQ),
+// the word Plain is (s.L s.C PLAIN).
+$FUNC Atoms
+{
+    (e.K) = ;
+    (e.K) (ATOM s.L s.C e.A) e.R = (s.L s.C e.A) <Atoms (e.K) e.R>;
+    (e.K) (KEY s.L s.C e.W) e.R = <BareWord (s.L s.C) (e.K) (e.W) <Lower e.W>> <Atoms (e.K) e.R>;
+    (e.K) (ENTRY s.L s.C e.X) e.R =
+        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Windows, Release, Debug and the entry Module can'>;
+}
+
+// (Module file e.Entries): the entries of one module.
+$FUNC FlatMod
+{
+    (e.At) (ATOM s.L s.C e.F) e.E = <FlatMod2 (e.At) (e.F) <Flatten e.E>>;
+}
+
+$FUNC FlatMod2
+{
+    (e.At) (e.F) e.X = (MODULE (e.At) (e.F) e.X);
+}
+
+// ---------------------------------------------------------------------------
+// The entries of the program
+// ---------------------------------------------------------------------------
+
+// The atoms of all the entries with the key e.K.
+$FUNC GetAll
+{
+    (e.K) = ;
+    (e.K) ((e.K) (e.At) e.V) e.R = e.V <GetAll (e.K) e.R>;
+    (e.K) (e.X) e.R = <GetAll (e.K) e.R>;
+}
+
+$FUNC LoadP3
+{
+    (e.E) =
+        <LoadP4 (e.E) (<GetAll ('name') e.E>) (<GetAll ('modules') e.E>) (<GetAll ('cmodules') e.E>)>;
+}
+
+$FUNC LoadP4
+{
+    (e.E) () (e.M) (e.C) = <Fail 'the manifest has no (Name ...): ' <ManifestPath>>;
+    (e.E) ((e.N)) () (e.C) = <Fail 'the manifest has no (Modules ...): ' <ManifestPath>>;
+    (e.E) ((e.N)) (e.M) (e.C) =
+        <Rp 'name' '=' e.N>
+        <Rp 'mods' '=' e.M>
+        <Rp 'cmods' '=' e.C>
+        <Rp 'prog' '=' e.E>
+        <Rp 'lopts' '=' <LinkOpts e.E>>
+        <CheckMods e.E>;
+    (e.E) (e.N) (e.M) (e.C) = <NameFail <LastName () e.E>>;
+}
+
+// The position of the last entry Name, for the message.
+$FUNC LastName
+{
+    (e.P) = e.P;
+    (e.P) (('name') (e.At) e.V) e.R = <LastName (e.At) e.R>;
+    (e.P) (e.X) e.R = <LastName (e.P) e.R>;
+}
+
+$FUNC NameFail
+{
+    s.L s.C = <MErr s.L s.C 'the name must be one atom: (Name ...)'>;
+}
+
+// The keys of the entries of the program (PROG) and of a module (MODC).
+$FUNC Known
+{
+    PROG 'name' = True;
+    PROG 'modules' = True;
+    PROG 'cmodules' = True;
+    PROG 'includedirs' = True;
+    PROG 'cflags' = True;
+    PROG 'llflags' = True;
+    PROG 'libdirs' = True;
+    PROG 'libs' = True;
+    PROG 'lflags' = True;
+    MODC 'includedirs' = True;
+    MODC 'cflags' = True;
+    MODC 'llflags' = True;
+    s.C e.K = False;
+}
+
+$FUNC CheckKey
+{
+    True (e.At) (e.K) = ;
+    False (s.L s.C) (e.K) = <MErr s.L s.C 'the key ' e.K ' is unknown or cannot be used here'>;
+}
+
+// The sign = (the replacement of the options) is allowed only in the options of the compilers and of the linker.
+$FUNC CheckEq
+{
+    (e.K) (s.L s.C EQ) e.R = <CheckEq1 <Resettable e.K> (s.L s.C) (e.K)> <NoEq (e.K) e.R>;
+    (e.K) e.V = <NoEq (e.K) e.V>;
+}
+
+$FUNC NoEq
+{
+    (e.K) = ;
+    (e.K) (s.L s.C EQ) e.R = <MErr s.L s.C 'the sign = is allowed only as the first atom of an entry: ' e.K>;
+    (e.K) (e.A) e.R = <NoEq (e.K) e.R>;
+}
+
+// The word Plain is allowed only right after the sign = in CFlags and LLFlags.
+$FUNC CheckPlain
+{
+    (e.K) (s.L s.C EQ) (s.L2 s.C2 e.A) e.R = <CheckPlain1 <IsPlainAtom e.A> (s.L2 s.C2) (e.K) (e.A) e.R>;
+    (e.K) e.V = <NoPlain (e.K) e.V>;
+}
+
+$FUNC CheckPlain1
+{
+    ON (e.At) (e.K) (e.A) e.R = <CheckPlain2 <PlainKey e.K> (e.At) (e.K)> <NoPlain (e.K) e.R>;
+    OFF (e.At) (e.K) (e.A) e.R = <NoPlain (e.K) (e.At e.A) e.R>;
+}
+
+$FUNC CheckPlain2
+{
+    True (e.At) (e.K) = ;
+    False (s.L s.C) (e.K) = <MErr s.L s.C 'the word Plain is allowed only in CFlags and LLFlags, not in ' e.K>;
+}
+
+$FUNC PlainKey
+{
+    'cflags' = True;
+    'llflags' = True;
+    e.K = False;
+}
+
+$FUNC NoPlain
+{
+    (e.K) = ;
+    (e.K) (s.L s.C e.A) e.R = <NoPlain1 <IsPlainAtom e.A> (s.L s.C) (e.K)> <NoPlain (e.K) e.R>;
+}
+
+$FUNC NoPlain1
+{
+    OFF (e.At) (e.K) = ;
+    ON (s.L s.C) (e.K) = <MErr s.L s.C 'the word Plain is allowed only right after the sign = in CFlags and LLFlags: ' e.K>;
+}
+
+$FUNC CheckEq1
+{
+    True (e.At) (e.K) = ;
+    False (s.L s.C) (e.K) = <MErr s.L s.C 'the sign = is allowed only in CFlags, LLFlags and LFlags, not in ' e.K>;
+}
+
+$FUNC Resettable
+{
+    'cflags' = True;
+    'llflags' = True;
+    'lflags' = True;
+    e.K = False;
+}
+
+// The entries of the modules: the file must be in Modules or CModules, the keys depend on the kind of the module.
+$FUNC CheckMods
+{
+    = ;
+    (MODULE (e.At) (e.F) e.X) e.R = <CheckMod (e.At) (e.F) <ModKind e.F> e.X> <CheckMods e.R>;
+    (e.X) e.R = <CheckMods e.R>;
+}
+
+$FUNC ModKind
+{
+    e.N '.ref' = <KindIf <InList (e.N) <Cp 'mods'>> REFMOD>;
+    e.N '.c' = <KindIf <InList (e.N) <Cp 'cmods'>> CMOD>;
+    e.F = NONE;
+}
+
+$FUNC KindIf
+{
+    True s.K = s.K;
+    False s.K = NONE;
+}
+
+$FUNC InList
+{
+    (e.N) e.A (e.N) e.B = True;
+    (e.N) e.A = False;
+}
+
+$FUNC CheckMod
+{
+    (s.L s.C) (e.F) NONE e.X = <MErr s.L s.C 'the file ' e.F ' of (Module ...) is not in (Modules ...) or (CModules ...)'>;
+    (e.At) (e.F) s.K e.X = <CheckModEntries (e.F) s.K e.X>;
+}
+
+$FUNC CheckModEntries
+{
+    (e.F) s.K = ;
+    (e.F) s.K ((e.E) (e.At) e.V) e.R =
+        <CheckModKey <ModKeyOk s.K e.E> (e.At) (e.F) (e.E)>
+        <CheckModEntries (e.F) s.K e.R>;
+}
+
+$FUNC ModKeyOk
+{
+    REFMOD 'llflags' = True;
+    CMOD 'includedirs' = True;
+    CMOD 'cflags' = True;
+    s.K e.E = False;
+}
+
+$FUNC CheckModKey
+{
+    True (e.At) (e.F) (e.E) = ;
+    False (s.L s.C) (e.F) (e.E) = <MErr s.L s.C 'the key ' e.E ' cannot be used in (Module ' e.F ' ...)'>;
+}
+
+$END.

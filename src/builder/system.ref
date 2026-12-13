@@ -1,0 +1,162 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-13
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, the place of the RefalAB system and the settings of the run.
+$START BBSYSTEM;
+
+$ENTRY Setup;
+$EXTERN ON, OFF, Arg, DirName, Exist_Dir, Exist_File, Fail, Get_Env, HasSep, Lower, ParentOf, Path, Path_Separator;
+$EXTERN Platform, Rp, Suffix1, True, False, NULL, Windows, POSIX;
+
+// ***************************************************************************
+// The place of the RefalAB system
+// ***************************************************************************
+
+// The root directory of the RefalAB system: the parent of the directory of this executable.
+// If the name of the executable has no directory, the program was found through PATH.
+$FUNC FindRoot
+{
+    = <Root1 <Arg 0>>;
+}
+
+$FUNC Root1
+{
+    e.A = <Root2 <HasSep e.A> e.A>;
+}
+
+$FUNC Root2
+{
+    True e.A = <ParentOf <DirName e.A>>;
+    False e.A = <ParentOf <FindInPath <WithExt e.A>>>;
+}
+
+// The name of the program as it was typed has no directory. cmd.exe passes it as it was typed, without .exe, so on
+// Windows the file is looked for with .exe (the shell that runs the program from a path gives the whole path).
+$FUNC WithExt
+{
+    e.N = <WithExt1 <Platform> e.N>;
+}
+
+$FUNC WithExt1
+{
+    POSIX e.N = e.N;
+    WINDOWS e.N = <WithExt2 (e.N) <Lower e.N>>;
+}
+
+$FUNC WithExt2
+{
+    (e.N) e.A '.exe' = e.N;
+    (e.N) e.L = e.N '.exe';
+}
+
+// The first directory (the current one first on Windows, then the directories of PATH) with the file e.N.
+$FUNC FindInPath
+{
+    e.N = <Scan (e.N) <Candidates>>;
+}
+
+$FUNC Candidates
+{
+    = <Cand1 <Platform> <Get_Env 'PATH'>>;
+}
+
+$FUNC Cand1
+{
+    WINDOWS e.P = ('.') <SplitWin OFF () e.P>;
+    POSIX e.P = <SplitPath e.P>;
+}
+
+// PATH of Windows: a directory may be in double quotes, then a ; inside them is a part of its name.
+$FUNC SplitWin
+{
+    s.Q (e.A) = (e.A);
+    OFF (e.A) '"' e.R = <SplitWin ON (e.A) e.R>;
+    ON (e.A) '"' e.R = <SplitWin OFF (e.A) e.R>;
+    OFF (e.A) ';' e.R = (e.A) <SplitWin OFF () e.R>;
+    s.Q (e.A) s.C e.R = <SplitWin s.Q (e.A s.C) e.R>;
+}
+
+$FUNC SplitPath
+{
+    NULL = ;
+    = ;
+    e.P = <SplitP1 () e.P>;
+}
+
+$FUNC SplitP1
+{
+    (e.A) = (e.A);
+    (e.A) s.C e.R = <SplitP2 <IsPathSep s.C> (e.A) s.C e.R>;
+}
+
+$FUNC SplitP2
+{
+    True (e.A) s.C e.R = (e.A) <SplitP1 () e.R>;
+    False (e.A) s.C e.R = <SplitP1 (e.A s.C) e.R>;
+}
+
+$FUNC IsPathSep
+{
+    s.C = <IsPathSep1 s.C <Path_Separator>>;
+}
+
+$FUNC IsPathSep1
+{
+    s.A s.A = True;
+    s.A s.B = False;
+}
+
+$FUNC Scan
+{
+    (e.N) = ;
+    (e.N) () e.R = <Scan (e.N) e.R>;
+    (e.N) (e.D) e.R = <Scan1 <Exist_File <Path (e.D) (e.N)>> (e.N) (e.D) e.R>;
+}
+
+$FUNC Scan1
+{
+    True (e.N) (e.D) e.R = e.D;
+    False (e.N) (e.D) e.R = <Scan (e.N) e.R>;
+}
+
+// Checks the arguments and the place of the RefalAB system, stores the settings.
+$FUNC Setup
+{
+    s.M (e.D) s.V = <Setup1 (<FindRoot>) s.M (e.D) s.V>;
+}
+
+$FUNC Setup1
+{
+    () s.M (e.D) s.V =
+        <Fail 'cannot find the RefalAB system: run refalabb from the directory bin of RefalAB or through PATH'>;
+    (e.R) s.M (e.D) s.V =
+        <Setup2 <Exist_File <Path (e.R) ('lib') ('librefalab' <Suffix1 s.M> '.a')>> (e.R) s.M (e.D) s.V>;
+}
+
+$FUNC Setup2
+{
+    False (e.R) s.M (e.D) s.V =
+        <Fail 'the library of the mode is not built: ' <Path (e.R) ('lib') ('librefalab' <Suffix1 s.M> '.a')>
+              '; build it with build_refalab all'>;
+    True (e.R) s.M (e.D) s.V = <Setup3 (e.R) s.M (e.D) s.V>;
+}
+
+$FUNC Setup3
+{
+    (e.R) s.M (e.D) s.V =
+        <Rp 'root' '=' e.R>
+        <Rp 'mode' '=' s.M>
+        <Rp 'proj' '=' e.D>
+        <Rp 'verbose' '=' s.V>
+        <Setup4 <Exist_Dir e.D> e.D>;
+}
+
+$FUNC Setup4
+{
+    True e.D = ;
+    False e.D = <Fail 'the directory of the program does not exist: ' e.D>;
+}
+
+$END.
