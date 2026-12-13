@@ -11,6 +11,8 @@ $EXTERN CInclude, CRequired, Cp, DepFiles, DropFile, ExeExt, Exist_Dir, Exist_Fi
 $EXTERN LLRequired, Link, LoadProject, Load_File, Make_Dir, ModEntries, ModOpts, ModPlain, ModeDir, Opts;
 $EXTERN Out, OutDir, Path, Prouts, Q, QF, Root, Rp, Save_File, Sh, ShowLog, Src, Stale, StampOk, StdC, StdLL;
 $EXTERN Suffix, WriteStamp, True, False, NULL, Feof, Ferror;
+// The characters of the target of clang that cannot be in a name of a directory.
+$SPEC Bad_Target_Char '/\\: *?"<>|';
 
 $FUNC Need
 {
@@ -240,22 +242,8 @@ $FUNC LoadTarget2
 $FUNC SafeName
 {
     = ;
-    s.C e.R = <SafeChar s.C> <SafeName e.R>;
-}
-
-$FUNC SafeChar
-{
-    '/' = '_';
-    '\\' = '_';
-    ':' = '_';
-    ' ' = '_';
-    '*' = '_';
-    '?' = '_';
-    '"' = '_';
-    '<' = '_';
-    '>' = '_';
-    '|' = '_';
-    s.C = s.C;
+    s(:Bad_Target_Char:).C e.R = '_' <SafeName e.R>;
+    s.C e.R = s.C <SafeName e.R>;
 }
 
 $END.
