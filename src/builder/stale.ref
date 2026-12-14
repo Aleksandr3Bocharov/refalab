@@ -1,18 +1,25 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-13
+// 2026-12-14
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the stamps and the times of the files: is a file out of date?
 $START BBSTALE;
 
 $ENTRY StampOk, WriteStamp, IsNewer, DropFile, Stale, DepFiles;
-$EXTERN Exist_File, Fail, File_MTime, Load_File, Nrel, Remove_File, Save_File, True, False, NULL, Feof;
+$EXTERN Exist_File, Fail, File_MTime, Load_File, Nrel, Remove_File, Save_File, True, False, NULL, Feof, Cp, REBUILD;
 
 // <StampOk (e.Stamp) (e.Command) (e.Lines)> is True if the stamp file exists and holds exactly this command and these lines.
+// The command rebuild takes no stamp for a good one, so every step is done again.
 $FUNC StampOk
 {
-    (e.S) (e.Cmd) (e.L) = <StampOk1 <Exist_File e.S> (e.S) (e.Cmd) (e.L)>;
+    (e.S) (e.Cmd) (e.L) = <StampOk0 <Cp 'command'> (e.S) (e.Cmd) (e.L)>;
+}
+
+$FUNC StampOk0
+{
+    REBUILD (e.S) (e.Cmd) (e.L) = False;
+    s.C (e.S) (e.Cmd) (e.L) = <StampOk1 <Exist_File e.S> (e.S) (e.Cmd) (e.L)>;
 }
 
 $FUNC StampOk1

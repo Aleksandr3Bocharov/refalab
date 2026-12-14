@@ -57,7 +57,7 @@ clang -DPOSIX build_refalab.c -o build_refalab
 ./build_refalab
 
 # 3. Скомпилируйте и запустите пример
-./bin/refalabb run tests/hello
+./bin/refalabb tests/hello --run
 ```
 
 Результат:
@@ -68,7 +68,7 @@ Hello World!
 
 > [!NOTE]
 > В Windows сборка выполняется командами `clang build_refalab.c -o build_refalab.exe` и `build_refalab`,
-> запуск примера выглядит так: `bin\refalabb run tests\hello`.
+> запуск примера выглядит так: `bin\refalabb tests\hello --run`.
 
 Исходный текст примера (`tests/hello/src/hello.ref`):
 
@@ -131,9 +131,11 @@ hello/
 | Команда | Что делает |
 | :--- | :--- |
 | `refalabb build [папка]` | компиляция и компоновка (по умолчанию) |
-| `refalabb run [папка] [-- аргументы]` | сборка и запуск |
-| `refalabb debugger [папка]` | сборка и запуск под отладчиком |
+| `refalabb compile [папка]` | только компиляция устаревших модулей |
+| `refalabb rebuild [папка]` | компиляция всех модулей заново и компоновка |
 | `refalabb clean [папка]` | удаление `build` и `bin` программы |
+| `-r`, `--run [аргументы]` | запуск программы после сборки; всё после опции — аргументы программы |
+| `-g`, `--debugger [аргументы]` | сборка и запуск под отладчиком; всё после опции — аргументы программы |
 | `-d`, `--debug` | режим отладки (по умолчанию обычный режим) |
 | `-v`, `--verbose` | печать выполняемых команд |
 | `-h`, `--help` | краткая справка |
@@ -144,11 +146,11 @@ hello/
 **Проверка сборки.** Запустите тесты `hello`, `fact`, `test0`…`test5` из папки [tests](tests):
 
 ```sh
-./bin/refalabb run tests/test0
+./bin/refalabb tests/test0 --run
 ```
 
 > [!NOTE]
-> В Windows: `bin\refalabb run tests\test0`.
+> В Windows: `bin\refalabb tests\test0 --run`.
 
 > [!TIP]
 > Завершающие сообщения `Recognition impossible` в `test1`, `test4` и `test5` — штатные: в этих тестах проверяется неотождествление. Для `fact` нужно вводить целые числа; `0` или пустая строка — выход.

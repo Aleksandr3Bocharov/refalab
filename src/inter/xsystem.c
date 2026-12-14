@@ -66,6 +66,7 @@ static void system_(void)
         refal.upshot = 2;
         return;
     }
+    fflush(stdout); // keep the order of the output of the program and of the command
     int system_result = system(command);
 #if defined POSIX
     if (WIFEXITED(system_result) != 0)

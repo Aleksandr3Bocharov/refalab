@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-13
+// 2026-12-14
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the compilation of the modules.
@@ -10,7 +10,7 @@ $ENTRY DoBuild, TargetLine;
 $EXTERN CInclude, CRequired, Cp, DepFiles, DropFile, ExeExt, Exist_Dir, Exist_File, Fail, Flags, GetAll;
 $EXTERN LLRequired, Link, LoadProject, Load_File, Make_Dir, ModEntries, ModOpts, ModPlain, ModeDir, Opts;
 $EXTERN Out, OutDir, Path, Prouts, Q, QF, Root, Rp, Save_File, Sh, ShowLog, Src, Stale, StampOk, StdC, StdLL;
-$EXTERN Suffix, WriteStamp, True, False, NULL, Feof, Ferror;
+$EXTERN Suffix, WriteStamp, True, False, NULL, Feof, Ferror, MODULES;
 // The characters of the target of clang that cannot be in a name of a directory.
 $SPEC Bad_Target_Char '/\\: *?"<>|';
 
@@ -63,6 +63,7 @@ $FUNC MkDir2
     (e.D) e.M = <Fail 'cannot create the directory ' e.D ': ' e.M>;
 }
 
+// <DoBuild s.K>: s.K is PROGRAM or DEBUGGER (the executable file to link) or MODULES (compile the modules only).
 $FUNC DoBuild
 {
     s.K =
@@ -76,7 +77,13 @@ $FUNC DoBuild
         <MkDir <Path (<Cp 'proj'>) ('bin') (<Cp 'target'>)>>
         <CompileRefs <Cp 'mods'>>
         <CompileCs <Cp 'cmods'>>
-        <Link s.K>;
+        <LinkKind s.K>;
+}
+
+$FUNC LinkKind
+{
+    MODULES = ;
+    s.K = <Link s.K>;
 }
 
 $FUNC CompileRefs

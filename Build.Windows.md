@@ -69,7 +69,7 @@
 Каждый тестовый пример - это папка с РефалАБ-программой в папке `tests`.
 Запустите, находясь в `X\refalab`:
 
-    bin\refalabb run tests\{name}
+    bin\refalabb tests\{name} --run
 
 где
 
@@ -84,10 +84,10 @@
 имеются фрагменты на проверку неотождествления.
 
 По необходимости можно запустить тестовые примеры в режиме отладки (`--debug`)
-или под отладчиком (команда `debugger`), например:
+или под отладчиком (опция `--debugger`), например:
 
-    bin\refalabb run --debug tests\hello
-    bin\refalabb debugger tests\hello
+    bin\refalabb --debug tests\hello --run
+    bin\refalabb tests\hello --debugger
 
 Если папка `bin` РефалАБ-системы находится в `PATH` (программа сборки предлагает ее добавить),
 `refalabb` можно запускать из любой папки по имени, без пути к нему: он находит

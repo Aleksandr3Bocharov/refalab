@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-13
+// 2026-12-14
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -8,9 +8,10 @@
 // It finds the RefalAB system (the compilers, the library, the headers) by the place of its own
 // executable (bin/refalabb), so no environment variables are needed.
 //
-// Usage:  refalabb [command] [options] [directory] [-- arguments of the program]
-//   commands:  build (default), run, debugger, clean
-//   options:   --debug (-d), --verbose (-v), --project (-p) <file>, --help (-h); the default mode is release
+// Usage:  refalabb [command] [options] [directory] [--run | --debugger [arguments of the program]]
+//   commands:  build (default), compile, rebuild, clean
+//   options:   --debug (-d), --verbose (-v), --project (-p) <file>, --help (-h), --run (-r), --debugger (-g);
+//              the default mode is release; all the words after --run or --debugger are arguments of the program
 //
 // The directory of a program (the default is the current one):
 //   refalab.prj        the manifest: data, a list of entries (Key atom ...), see LoadProject;
@@ -37,8 +38,9 @@ $START REFALABB;
 $ENTRY Go;
 $EXTERN Platform, Windows, ArgList, Clear_Dir, Cp, DoBuild, ExePath, Exist_Dir, Exist_File, Exit, Fail, ManifestPath, Path;
 $EXTERN ProgName, Prouts, Q, QF, Remove_Dir, Rp, Setup, Sh, StripTrail, NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM;
+$EXTERN MODULES, REBUILD;
 $EXTERN ON, OFF, True, False;
-$EMPTY BUILD, RUN, CLEAN, HELP, ERROR;
+$EMPTY BUILD, COMPILE, CLEAN, HELP, ERROR;
 
 // ***************************************************************************
 // The command line
@@ -46,15 +48,19 @@ $EMPTY BUILD, RUN, CLEAN, HELP, ERROR;
 
 $FUNC Go
 {
-    = <Dispatch <ParseArgs (NONE) (RELEASE) () () (OFF) () <ArgList>>>;
+    = <Dispatch <ParseArgs (NONE) (RELEASE) () (NONE) (OFF) () <ArgList>>>;
 }
 
-// The state: (command) (mode) (directory) (arguments of the program) (verbose); then the rest of the arguments.
-// The result: HELP, ERROR e.Message or s.Command s.Mode (e.Dir) (e.ProgramArguments) s.Verbose.
+// The state: (command) (mode) (directory) (launch) (verbose) (manifest); then the rest of the arguments.
+// The launch is NONE, PROGRAM (--run) or DEBUGGER (--debugger) with the arguments of the program.
+// The result: HELP, ERROR e.Message or s.Command s.Mode (e.Dir) (s.Launch e.ProgramArguments) s.Verbose (e.Manifest).
 $FUNC ParseArgs
 {
     (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) = <Done s.C s.M (e.D) (e.P) s.V (e.F)>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--') e.R = <Done s.C s.M (e.D) (<ProgArgs e.R>) s.V (e.F)>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--run') e.R = <Done s.C s.M (e.D) (PROGRAM <ProgArgs e.R>) s.V (e.F)>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-r') e.R = <Done s.C s.M (e.D) (PROGRAM <ProgArgs e.R>) s.V (e.F)>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--debugger') e.R = <Done s.C s.M (e.D) (DEBUGGER <ProgArgs e.R>) s.V (e.F)>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-g') e.R = <Done s.C s.M (e.D) (DEBUGGER <ProgArgs e.R>) s.V (e.F)>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--debug') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-d') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--verbose') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) (e.F) e.R>;
@@ -66,15 +72,15 @@ $FUNC ParseArgs
     (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-p') e.R = ERROR 'the option -p needs the name of a manifest';
     (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--project') e.R = ERROR 'the option --project needs the name of a manifest';
     (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('build') e.R = <ParseArgs (BUILD) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
-    (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('run') e.R = <ParseArgs (RUN) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
-    (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('debugger') e.R = <ParseArgs (DEBUGGER) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
+    (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('compile') e.R = <ParseArgs (COMPILE) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
+    (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('rebuild') e.R = <ParseArgs (REBUILD) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
     (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('clean') e.R = <ParseArgs (CLEAN) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-' e.O) e.R = ERROR 'unknown option: -' e.O;
     (s.C) (s.M) () (e.P) (s.V) (e.F) (e.X) e.R = <ParseArgs (s.C) (s.M) (e.X) (e.P) (s.V) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) (e.X) e.R = ERROR 'too many arguments: ' e.X;
 }
 
-// The arguments after "--" are passed to the program as one string; each of them is quoted for the shell.
+// The arguments after --run or --debugger are passed to the program as one string; each of them is quoted for the shell.
 $FUNC ProgArgs
 {
     = ;
@@ -100,10 +106,21 @@ $FUNC Dispatch
 {
     HELP = <Usage>;
     ERROR e.M = <Fail e.M>;
-    s.C s.M (e.D) (e.P) s.V (e.F) =
+    s.C s.M (e.D) (s.L e.P) s.V (e.F) =
+        <CheckLaunch s.C s.L>
         <Setup s.M (e.D) s.V>
         <Rp 'prj' '=' <ManifestName e.F>>
-        <Command s.C (e.P)>;
+        <Rp 'command' '=' s.C>
+        <Command s.C (s.L e.P)>;
+}
+
+// Only build and rebuild make the executable file, so only they can run it.
+$FUNC CheckLaunch
+{
+    s.C NONE = ;
+    COMPILE s.L = <Fail 'the command compile does not link the program, so --run and --debugger cannot be used with it'>;
+    CLEAN s.L = <Fail '--run and --debugger cannot be used with the command clean'>;
+    s.C s.L = ;
 }
 
 // The file of the manifest: the default is refalab.prj.
@@ -127,15 +144,15 @@ $FUNC Usage
     =
         <Prouts <ProgName> ': the builder of RefalAB programs'>
         <Prouts ' '>
-        <Prouts 'Usage: ' <ProgName> ' [command] [options] [directory] [-- arguments of the program]'>
+        <Prouts 'Usage: ' <ProgName> ' [command] [options] [directory] [--run | --debugger [arguments of the program]]'>
         <Prouts ' '>
-        <Prouts 'The command, the options and the directory may be in any order, but all of them are before --;'>
-        <Prouts 'everything after -- is passed to the program as it is (including -v, -d and so on).'>
+        <Prouts 'The command, the options and the directory may be in any order, but all of them are before --run or --debugger;'>
+        <Prouts 'everything after --run or --debugger is passed to the program as it is (including -v, -d and so on).'>
         <Prouts ' '>
         <Prouts 'Commands:'>
         <Prouts '  build      compile the modules and link the program (the default)'>
-        <Prouts '  run        build and run the program'>
-        <Prouts '  debugger   build the program with the debugger initiator and run it'>
+        <Prouts '  compile    only compile the modules that are out of date'>
+        <Prouts '  rebuild    compile all the modules again and link the program'>
         <Prouts '  clean      remove the directories build and bin of the program'>
         <Prouts ' '>
         <Prouts 'By default the program is built in the release mode (optimization; the files are in build/release/<target>/<manifest>).'>
@@ -145,9 +162,11 @@ $FUNC Usage
         <Prouts '  -v, --verbose         print the commands that ' <ProgName> ' executes'>
         <Prouts '  -p, --project <file>  the manifest of the program (the default is refalab.prj): one directory may have several programs'>
         <Prouts '  -h, --help            print this text'>
+        <Prouts '  -r, --run [args]      run the program after build or rebuild; it must be the last option'>
+        <Prouts '  -g, --debugger [args] build the program with the debugger initiator and run it; it must be the last option'>
         <Prouts ' '>
         <Prouts 'The directory (the default is the current one) must have the manifest (refalab.prj or the file of the option -p) and the folder src.'>
-        <Prouts 'A directory that is named like a command (build, run, debugger, clean) is written with a path: ./build.'>
+        <Prouts 'A directory that is named like a command (build, compile, rebuild, clean) is written with a path: ./build.'>
         <Prouts 'The option -p takes the next word as the name of the manifest, whatever the word is.'>
         <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger is bin/<name>_debugger (release) or bin/<name>_debugger_dbg (debug).'>
         <Prouts ' '>
@@ -160,10 +179,10 @@ $FUNC Usage
 
 $FUNC Command
 {
-    CLEAN (e.P) = <DoClean>;
-    BUILD (e.P) = <DoBuild PROGRAM>;
-    RUN (e.P) = <DoBuild PROGRAM> <Execute PROGRAM e.P>;
-    DEBUGGER (e.P) = <DoBuild DEBUGGER> <Execute DEBUGGER e.P>;
+    CLEAN (NONE) = <DoClean>;
+    COMPILE (NONE) = <DoBuild MODULES>;
+    s.C (NONE) = <DoBuild PROGRAM>;
+    s.C (s.K e.P) = <DoBuild s.K> <Execute s.K e.P>;
 }
 
 // Runs the executable of the program; its exit code is the exit code of refalabb.

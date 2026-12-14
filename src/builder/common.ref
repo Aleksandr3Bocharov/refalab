@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-13
+// 2026-12-14
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, messages and the names of the directories and files of a program.
@@ -8,10 +8,10 @@ $START BBCOMMON;
 
 $ENTRY ProgName, Fail, Shown, Root, Suffix, Suffix1, ModeDir, ExeExt, Src, OutDir, Out, ExeName, ExePath;
 $ENTRY Same, NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN;
-$ENTRY MODULE;
+$ENTRY MODULE, MODULES, REBUILD;
 $EXTERN Arg, Cp, Exit, Is_Directory_Separator, Lower, Ord, Path, Platform, Prouts, Sep, Sub, True, False;
 $EXTERN Windows, POSIX;
-$EMPTY NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE;
+$EMPTY NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, MODULES, REBUILD;
 // The characters that cannot be in a name of a file (the names of the program and of the modules): the control characters
 // (the codes 0..31) and the characters of the paths and of the shells in Windows; they are not allowed on any platform,
 // so that a manifest is the same everywhere. The codes 0..15 are for the messages.
@@ -85,7 +85,7 @@ $FUNC HexDigit
 }
 
 // ***************************************************************************
-// The settings of the run are in the store: root, mode, proj, prj, verbose, name, mods, cmods, prog, lopts
+// The settings of the run are in the store: root, mode, proj, prj, command, verbose, name, mods, cmods, prog, lopts
 // ***************************************************************************
 
 $FUNC Root
