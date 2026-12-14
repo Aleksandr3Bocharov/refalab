@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-10
+// 2026-12-14
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
