@@ -6,7 +6,7 @@
 //----------  file xsystem.c  ---------
 //       MO: Arg, System, Exit, Get_env,
 //           Change_dir, Get_current_dir,
-//           Step
+//           Real_Path, Step
 //-------------------------------------
 
 #include <stdio.h>
@@ -211,6 +211,44 @@ static void get_current_dir_(void)
 char get_current_dir_0[] = {Z7 'G', 'E', 'T', '_', 'C', 'U', 'R', 'R', 'E', 'N', 'T', '_', 'D', 'I', 'R', (char)15};
 G_L_B uint8_t refalab_get_current_dir = '\122';
 void (*get_current_dir_1)(void) = get_current_dir_;
+
+// Real_Path: <Real_Path e.FileName> - POSIX: the absolute path of the file with all symbolic links,
+// "." and ".." resolved by realpath(); the symbol NULL when it cannot be resolved (there is no such file).
+// Windows: the argument as it is (symbolic links to executables are rare there).
+static void real_path_(void)
+{
+    T_LINKCB *current_argument = refal.previous_argument->next;
+    char file_name[MAX_PATHFILENAME + 1];
+    current_argument = get_string_expression(file_name, MAX_PATHFILENAME, current_argument, refal.next_argument);
+    if (current_argument != refal.next_argument)
+    {
+        refal.upshot = 2;
+        return;
+    }
+#if defined POSIX
+    char *real_path_result = realpath(file_name, NULL);
+    if (real_path_result == NULL)
+    {
+        refal.previous_argument->info.codef = &refalab_null;
+        transplantation(refal.previous_result, refal.previous_argument->previous, refal.previous_argument->next);
+        return;
+    }
+    // The cells of the function and of the argument are free for the result, the others are inserted
+    const int32_t need_yet_result = (int32_t)strlen(real_path_result) - ((int32_t)strlen(file_name) + 1);
+    if (need_yet_result <= 0 || extended_insert_from_free_memory(refal.next_result, (size_t)need_yet_result))
+    {
+        T_LINKCB *last_result_argument = set_string_expression(real_path_result, refal.next_result);
+        transplantation(refal.previous_result, refal.next_result, last_result_argument->next);
+    }
+    free(real_path_result);
+#else
+    transplantation(refal.previous_result, refal.previous_argument, refal.next_argument);
+#endif
+    return;
+}
+char real_path_0[] = {Z1 'R', 'E', 'A', 'L', '_', 'P', 'A', 'T', 'H', (char)9};
+G_L_B uint8_t refalab_real_path = '\122';
+void (*real_path_1)(void) = real_path_;
 
 // Step: <Step> - the number of the finished steps of the current process (the field step
 // of the status table). FAIL when there is an argument.
