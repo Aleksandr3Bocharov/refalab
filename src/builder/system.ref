@@ -8,7 +8,7 @@ $START BBSYSTEM;
 
 $ENTRY Setup;
 $EXTERN ON, OFF, Arg, DirName, Exist_Dir, Exist_File, Fail, Get_Env, HasSep, Lower, ParentOf, Path, Path_Separator;
-$EXTERN Platform, Rp, Suffix1, True, False, NULL, Windows, POSIX;
+$EXTERN Platform, Real_Path, Rp, Suffix1, True, False, NULL, Windows, POSIX;
 
 // ***************************************************************************
 // The place of the RefalAB system
@@ -28,8 +28,27 @@ $FUNC Root1
 
 $FUNC Root2
 {
-    True e.A = <ParentOf <DirName e.A>>;
-    False e.A = <ParentOf <FindInPath <WithExt e.A>>>;
+    True e.A = <ParentOf <DirName <Resolve e.A>>>;
+    False e.A = <Root3 (<FindInPath <WithExt e.A>>) <WithExt e.A>>;
+}
+
+// The directory of PATH with the program is empty if it was not found.
+$FUNC Root3
+{
+    () e.N = ;
+    (e.D) e.N = <ParentOf <DirName <Resolve <Path (e.D) (e.N)>>>>;
+}
+
+// The file of the executable itself: a symbolic link to refalabb leads to the RefalAB system.
+$FUNC Resolve
+{
+    e.F = <Resolve1 (e.F) <Real_Path e.F>>;
+}
+
+$FUNC Resolve1
+{
+    (e.F) NULL = e.F;
+    (e.F) e.R = e.R;
 }
 
 // The name of the program as it was typed has no directory. cmd.exe passes it as it was typed, without .exe, so on
