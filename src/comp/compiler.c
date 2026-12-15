@@ -18,7 +18,7 @@
 #include <stdbool.h>
 #include <time.h>
 #include <unistd.h>
-#if defined POSIX
+#if defined REFALAB_POSIX || defined REFALAB_APPLE
 #include <sys/wait.h>
 #endif
 #include "refalab.h"
@@ -77,8 +77,10 @@
 #define ns_sc 0004
 #define ns_w 0001
 
-#if defined POSIX
+#if defined REFALAB_POSIX
 #define MAX_PATHFILENAME 4096
+#elif defined REFALAB_APPLE
+#define MAX_PATHFILENAME 1024
 #else
 #define MAX_PATHFILENAME 260
 #endif
@@ -677,7 +679,7 @@ int main(int argc, char *argv[])
                 char string_llvm[9 + sizeof(quoted_filename) + 1 + 8191 + 1];
                 sprintf(string_llvm, "clang -c %s %s", quoted_filename, options.llvm_options);
                 int result_as = system(string_llvm);
-#if defined POSIX
+#if defined REFALAB_POSIX || defined REFALAB_APPLE
                 if (WIFEXITED(result_as) != 0)
                     result_as = WEXITSTATUS(result_as);
                 else
@@ -697,11 +699,11 @@ int main(int argc, char *argv[])
         }
 } // main program  end
 
-// Writes the file name into the command of the shell as one argument: in apostrophes on POSIX (an apostrophe inside is
+// Writes the file name into the command of the shell as one argument: in apostrophes on POSIX and Apple (an apostrophe inside is
 // written as '\'' ), in double quotes on Windows (a double quote cannot be in a file name there, a pair of % is written as ^%).
 static void quote_argument(char *destination, const char *source)
 {
-#if defined POSIX
+#if defined REFALAB_POSIX || defined REFALAB_APPLE
     *destination++ = '\'';
     for (; *source != '\0'; source++)
         if (*source == '\'')

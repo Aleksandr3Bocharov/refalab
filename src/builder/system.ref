@@ -7,8 +7,9 @@
 $START BBSYSTEM;
 
 $ENTRY Setup;
+$EXTERN LibFile, COMPILE, CLEAN;
 $EXTERN ON, OFF, Arg, DirName, Exist_Dir, Exist_File, Fail, Get_Env, HasSep, Lower, ParentOf, Path, Path_Separator;
-$EXTERN Platform, Real_Path, Rp, Suffix1, True, False, NULL, Windows, POSIX;
+$EXTERN Platform, Real_Path, Rp, Suffix1, True, False, NULL, Windows, POSIX, APPLE;
 
 // ***************************************************************************
 // The place of the RefalAB system
@@ -60,7 +61,7 @@ $FUNC WithExt
 
 $FUNC WithExt1
 {
-    POSIX e.N = e.N;
+    s(POSIX APPLE).S e.N = e.N;
     WINDOWS e.N = <WithExt2 (e.N) <Lower e.N>>;
 }
 
@@ -84,7 +85,7 @@ $FUNC Candidates
 $FUNC Cand1
 {
     WINDOWS e.P = ('.') <SplitWin OFF () e.P>;
-    POSIX e.P = <SplitPath e.P>;
+    s(POSIX APPLE).S e.P = <SplitPath e.P>;
 }
 
 // PATH of Windows: a directory may be in double quotes, then a ; inside them is a part of its name.
@@ -143,7 +144,10 @@ $FUNC Scan1
 // Checks the arguments and the place of the RefalAB system, stores the settings.
 $FUNC Setup
 {
-    s.M (e.D) s.V = <Setup1 (<FindRoot>) s.M (e.D) s.V>;
+    s.M (e.D) s.V s.Y s.C =
+        <Setup1 (<FindRoot>) s.M (e.D) s.V>
+        <Rp 'dll' '=' s.Y>
+        <CheckDll s.Y s.C>;
 }
 
 $FUNC Setup1
@@ -176,6 +180,21 @@ $FUNC Setup4
 {
     True e.D = ;
     False e.D = <Fail 'the directory of the program does not exist: ' e.D>;
+}
+
+// The dynamic library is needed only to link the program (the commands compile and clean do not link).
+$FUNC CheckDll
+{
+    OFF s.C = ;
+    s.Y COMPILE = ;
+    s.Y CLEAN = ;
+    s.Y s.C = <CheckDll1 <Exist_File <LibFile>> <LibFile>>;
+}
+
+$FUNC CheckDll1
+{
+    True e.F = ;
+    False e.F = <Fail 'the dynamic library of the mode is not built: ' e.F '; build it with build_refalab all'>;
 }
 
 $END.

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-17
+// 2026-12-15
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //====================================================================
@@ -9,17 +9,17 @@
 // Empty functions of the RefalAB library (they only fail).
 // The module "PLATFORM" with the platform-specific Refal functions
 // and specifiers for the POSIX environment.
-// A similar module is used for the Windows environment.
+// Similar modules are used for the Apple and Windows environments.
 //====================================================================
 
 $START PLATFORM;
 
-$ENTRY Platform, POSIX, Windows; 
+$ENTRY Platform, POSIX, APPLE, Windows; 
 $ENTRY Directory_Separators, Directory_Separator, Is_Directory_Separator;
 $ENTRY Path_Separator;
 $ENTRY Max_PathFileName, Get_Max_PathFileName, Is_Max_PathFileName;
 $EXTERN True, False;
-$EMPTY POSIX, Windows;
+$EMPTY POSIX, APPLE, Windows;
 
 // The specifier Directory_Separators: the characters that separate the directories in a path (POSIX).
 $SPEC Directory_Separators '/';
@@ -27,7 +27,7 @@ $SPEC Directory_Separators '/';
 // The specifier Max_PathFileName: the largest length of a path with a file name (POSIX).
 $SPEC Max_PathFileName 4096;
 
-// The name of the platform: the label POSIX or Windows.
+// The name of the platform: the label POSIX, APPLE or Windows.
 $FUNC Platform
 {
     = POSIX;

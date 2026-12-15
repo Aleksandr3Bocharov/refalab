@@ -7,7 +7,7 @@
 $START BBLINK;
 
 $ENTRY Link;
-$EXTERN QF, Flags, MaxCommand, Lengthw, Nrel, Save_File, Feof, Cp, DropFile, ExeName, ExePath, Fail, Initiator, IsNewer, LinkFlags, Out, Path, Prouts, Q, Root, Sh;
+$EXTERN LibFile, QF, Flags, MaxCommand, Lengthw, Nrel, Save_File, Feof, Cp, DropFile, ExeName, ExePath, Fail, Initiator, IsNewer, LinkFlags, Out, Path, Prouts, Q, Root, Sh;
 $EXTERN ShowLog, Stale, StampOk, Suffix, TargetLine, WriteStamp, DEBUGGER, PROGRAM, True, False;
 
 // The program is linked only if the executable file is missing, is not newer than the objects, the library of the mode or
@@ -24,7 +24,7 @@ $FUNC Link1
     s.K (e.Cmd) =
         <Link2 s.K (e.Cmd)
             <Stale (<ExePath s.K>) <ObjDeps>
-                (<Path (<Root>) ('lib') ('librefalab' <Suffix> '.a')>)
+                (<LibFile>)
                 (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>)>
             <StampOk (<LinkStamp s.K>) (e.Cmd) (<TargetLine>)>
             <IsNewer (<ExePath s.K>) (<LinkStamp s.K>)>>;

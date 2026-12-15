@@ -24,7 +24,7 @@
 
     clang build_refalab.c -o build_refalab.exe
 
-Без директивы `-DPOSIX` программа собирается для Windows.
+Без директив `-DREFALAB_POSIX` и `-DREFALAB_APPLE` программа собирается для Windows.
 
 Запустите процесс сборки:
 

@@ -54,8 +54,15 @@
 
 #define MAX_STOP INT32_MAX
 
-#if defined POSIX
+// The platform is chosen by the directive REFALAB_POSIX or REFALAB_APPLE; with neither of them it is Windows.
+// The directives are independent and must not be defined together.
+#if defined REFALAB_POSIX && defined REFALAB_APPLE
+#error "REFALAB_POSIX and REFALAB_APPLE cannot be defined together"
+#endif
+#if defined REFALAB_POSIX
 #define MAX_PATHFILENAME 4096
+#elif defined REFALAB_APPLE
+#define MAX_PATHFILENAME 1024
 #else
 #define MAX_PATHFILENAME 260
 #endif

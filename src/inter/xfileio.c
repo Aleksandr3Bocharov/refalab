@@ -958,7 +958,7 @@ char is_ferror_0[] = {Z1 'I', 'S', '_', 'F', 'E', 'R', 'R', 'O', 'R', (char)9};
 G_L_B uint8_t refalab_is_ferror = '\122';
 void (*is_ferror_1)(void) = is_ferror_;
 
-// Make_dir: <Make_dir e.Dir> - creates the directory (mode 0755 on POSIX). The result is empty on success and
+// Make_dir: <Make_dir e.Dir> - creates the directory (mode 0755 on POSIX and Apple). The result is empty on success and
 // the description of the error otherwise.
 static void make_dir_(void)
 {
@@ -970,7 +970,7 @@ static void make_dir_(void)
         refal.upshot = 2;
         return;
     }
-#ifdef POSIX
+#if defined REFALAB_POSIX || defined REFALAB_APPLE
     const int make_result = mkdir(directory_name, 0755);
 #else
     const int make_result = mkdir(directory_name);
@@ -1053,7 +1053,7 @@ G_L_B uint8_t refalab_remove_dir = '\122';
 void (*remove_dir_1)(void) = remove_dir_;
 
 // Deletes the contents of a directory recursively (the directory itself too when remove_self is set).
-// On POSIX the entries are examined with lstat, so a symbolic link is removed and never followed;
+// On POSIX and Apple the entries are examined with lstat, so a symbolic link is removed and never followed;
 // on Windows stat is used. Paths are joined with '/'.
 // Returns 0 on success, otherwise -1 with the error number in errno; the path of the failure is then
 // in remove_error_path.
@@ -1098,7 +1098,7 @@ static int remove_directory_recursive(const char *path, bool remove_self)
             return -1;
         }
         struct stat state_directory_buffer;
-#if defined POSIX
+#if defined REFALAB_POSIX || defined REFALAB_APPLE
         if (lstat(fullpath, &state_directory_buffer) == -1)
 #else
         if (stat(fullpath, &state_directory_buffer) == -1)
@@ -1289,8 +1289,10 @@ static void file_mtime_(void)
     }
     uint32_t seconds = (uint32_t)state_file_buffer.st_mtime;
     uint32_t nanoseconds = 0;
-#ifdef POSIX
+#if defined REFALAB_POSIX
     nanoseconds = (uint32_t)state_file_buffer.st_mtim.tv_nsec;
+#elif defined REFALAB_APPLE
+    nanoseconds = (uint32_t)state_file_buffer.st_mtimespec.tv_nsec; // Apple has no st_mtim
 #endif
     // The result takes two cells: the cell of the function and the first cell of the file name (not empty here).
     T_LINKCB *function_cell = refal.previous_argument;

@@ -30,7 +30,7 @@
 | 📚 **Богатая стандартная библиотека** | Арифметика, битовые операции, файлы и каталоги, множества, сортировка, лексический анализ, время, функции высшего порядка |
 | 🐞 **Встроенный отладчик** | Трассировка, точки останова, пошаговое выполнение |
 | ⚡ **Высокая производительность** | Компиляция в нативный код через Clang (подробнее ниже) |
-| 🌍 **Кроссплатформенность** | Windows (LLVM Mingw-w64) и POSIX (Linux, macOS), 32- и 64-битные сборки |
+| 🌍 **Кроссплатформенность** | Windows (LLVM Mingw-w64), POSIX (Linux) и Apple (macOS), 32- и 64-битные сборки |
 
 <details>
 <summary><b>⚡ Подробнее о производительности</b></summary>
@@ -53,7 +53,7 @@ git clone https://github.com/Aleksandr3Bocharov/refalab.git
 cd refalab
 
 # 2. Соберите компилятор и интерпретатор
-clang -DPOSIX build_refalab.c -o build_refalab
+clang -DREFALAB_POSIX build_refalab.c -o build_refalab
 ./build_refalab
 
 # 3. Скомпилируйте и запустите пример
@@ -91,7 +91,8 @@ $END.
 | Платформа | Инструкция | Требуется |
 | :--- | :--- | :--- |
 | 🪟 **Windows** | [Build.Windows.md](Build.Windows.md) | [LLVM Mingw-w64](https://github.com/mstorsjo/llvm-mingw) 18.1.8+ (POSIX threads, UCRT) |
-| 🐧 **Linux / macOS** | [Build.POSIX.md](Build.POSIX.md) | `clang` 18.1.8+, `ar` |
+| 🐧 **Linux** | [Build.POSIX.md](Build.POSIX.md) | `clang` 18.1.8+, `ar` |
+| 🍎 **macOS** | [Build.macOS.md](Build.macOS.md) | `clang` 18.1.8+, `ar` |
 
 Систему собирает одна программа на Си — [build_refalab.c](build_refalab.c). Режимы запуска:
 

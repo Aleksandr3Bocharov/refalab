@@ -7,9 +7,9 @@
 $START BBOPTIONS;
 
 $ENTRY StdLL, StdC, LLRequired, CRequired, CInclude, LinkFlags, Initiator, IsPlainAtom, ModPlain;
-$ENTRY ModEntries, ModOpts, LinkOpts, Opts, Flags;
+$ENTRY LibFile, ModEntries, ModOpts, LinkOpts, Opts, Flags;
 $EXTERN Cp, GetAll, Path, Platform, ProjPath, Q, Root, Suffix, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF;
-$EXTERN EQ, PLAIN, MODULE, Windows, POSIX;
+$EXTERN Suffix1, EQ, PLAIN, MODULE, Windows, POSIX, APPLE;
 
 // ***************************************************************************
 // The environment of RefalAB: the values that the scripts used to take from the environment variables
@@ -31,7 +31,7 @@ $FUNC StdC
     DEBUG = ('-pipe') ('-Wall') ('-O0') ('-g');
 }
 
-// The options that the modules need for the RefalAB system: -Wno-override-module for the LLVM IR; -DPOSIX (on POSIX),
+// The options that the modules need for the RefalAB system: -Wno-override-module for the LLVM IR; -DREFALAB_POSIX (on POSIX) or -DREFALAB_APPLE (on Apple),
 // -Dmdebug (in the debug mode) and -I<RefalAB>/include for the modules in C. A manifest removes them only by the word Plain
 // after the sign = (a module that does not use RefalAB); s.Plain is ON or OFF, see PlainOf.
 $FUNC LLRequired
@@ -43,7 +43,7 @@ $FUNC LLRequired
 $FUNC CRequired
 {
     ON = ;
-    OFF = <PosixDefine <Platform>> <DebugDefine <Cp 'mode'>>;
+    OFF = <PlatformDefine <Platform>> <DebugDefine <Cp 'mode'>>;
 }
 
 // The directory of the RefalAB headers is the last of the directories -I (the compiler takes the first header found).
@@ -59,21 +59,77 @@ $FUNC DebugDefine
     DEBUG = ' -Dmdebug';
 }
 
-$FUNC PosixDefine
+$FUNC PlatformDefine
 {
-    POSIX = ' -DPOSIX';
+    POSIX = ' -DREFALAB_POSIX';
+    APPLE = ' -DREFALAB_APPLE';
     WINDOWS = ;
 }
 
-// The arguments of the linker (a term for each one): the initiator (standard or debugger), the library of the mode and the platform options.
+// The arguments of the linker (a term for each one): the initiator (standard or debugger), the library of the mode
+// (static or, with the option --dll, dynamic) and the platform options.
 $FUNC LinkFlags
 {
     s.K =
         (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>)
         ('-L' <Path (<Root>) ('lib')>)
-        ('-lrefalab' <Suffix>)
+        ('-lrefalab' <DllTag <Cp 'dll'>> <Suffix>)
+        <RunPath <Cp 'dll'> <Platform>>
+        <NoCopy <Cp 'dll'> <Platform>>
         <Cp 'lopts'>
         <LinkPlatform <Platform>>;
+}
+
+$FUNC DllTag
+{
+    OFF = ;
+    ON = 'dll';
+}
+
+// On POSIX and Apple the program remembers where to look for the dynamic library (rpath): first its own directory
+// ($ORIGIN on POSIX, @loader_path on Apple), then lib of RefalAB. So a program given away with the library beside it
+// works, as on Windows. -Xlinker passes a path with commas as it is.
+// On Windows there is no rpath: refalabdll.dll is found through PATH (the directory bin of RefalAB).
+$FUNC RunPath
+{
+    ON POSIX = <RunPath1 '$ORIGIN'>;
+    ON APPLE = <RunPath1 '@loader_path'>;
+    s.Y s.P = ;
+}
+
+$FUNC RunPath1
+{
+    e.Origin =
+        ('-Xlinker') ('-rpath') ('-Xlinker') (e.Origin)
+        ('-Xlinker') ('-rpath') ('-Xlinker') (<Path (<Root>) ('lib')>);
+}
+
+// ELF (POSIX): the labels of the library are declared as one byte, so a program that is not position independent
+// (-no-pie) would get a copy of that byte instead of the label (a copy relocation). The linker must not make copies.
+// The linker of Apple has no such relocations and no such option.
+$FUNC NoCopy
+{
+    ON POSIX = ('-Wl,-z,nocopyreloc');
+    s.Y s.P = ;
+}
+
+// The file of the library that the program is linked with.
+$FUNC LibFile
+{
+    = <LibFile1 <Cp 'dll'> <Platform>>;
+}
+
+$FUNC LibFile1
+{
+    ON POSIX = <LibPath 'dll' '.so'>;
+    ON APPLE = <LibPath 'dll' '.dylib'>;
+    s.Y s.P = <LibPath <DllTag s.Y> '.a'>;
+}
+
+// The suffix of the mode is that of Suffix.
+$FUNC LibPath
+{
+    e.T '.' e.E = <Path (<Root>) ('lib') ('librefalab' e.T <Suffix> '.' e.E)>;
 }
 
 $FUNC Initiator
@@ -89,6 +145,7 @@ $FUNC Initiator
 $FUNC LinkPlatform
 {
     POSIX = ;
+    APPLE = ;
     WINDOWS = ('-Wl,-Bstatic') ('-pthread');
 }
 

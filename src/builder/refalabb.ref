@@ -10,7 +10,7 @@
 //
 // Usage:  refalabb [command] [options] [directory] [--run | --debugger [arguments of the program]]
 //   commands:  build (default), compile, rebuild, clean
-//   options:   --debug (-d), --verbose (-v), --project (-p) <file>, --help (-h), --run (-r), --debugger (-g);
+//   options:   --debug (-d), --verbose (-v), --dll (-l), --project (-p) <file>, --help (-h), --run (-r), --debugger (-g);
 //              the default mode is release; all the words after --run or --debugger are arguments of the program
 //
 // The directory of a program (the default is the current one):
@@ -40,6 +40,7 @@ $EXTERN Platform, Windows, ArgList, Clear_Dir, Cp, DoBuild, ExePath, Exist_Dir, 
 $EXTERN ProgName, Prouts, Q, QF, Remove_Dir, Rp, Setup, Sh, StripTrail, NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM;
 $EXTERN MODULES, REBUILD;
 $EXTERN ON, OFF, True, False;
+$ENTRY COMPILE, CLEAN;
 $EMPTY BUILD, COMPILE, CLEAN, HELP, ERROR;
 
 // ***************************************************************************
@@ -48,36 +49,38 @@ $EMPTY BUILD, COMPILE, CLEAN, HELP, ERROR;
 
 $FUNC Go
 {
-    = <Dispatch <ParseArgs (NONE) (RELEASE) () (NONE) (OFF) () <ArgList>>>;
+    = <Dispatch <ParseArgs (NONE) (RELEASE) () (NONE) (OFF) (OFF) () <ArgList>>>;
 }
 
-// The state: (command) (mode) (directory) (launch) (verbose) (manifest); then the rest of the arguments.
+// The state: (command) (mode) (directory) (launch) (verbose) (dll) (manifest); then the rest of the arguments.
 // The launch is NONE, PROGRAM (--run) or DEBUGGER (--debugger) with the arguments of the program.
-// The result: HELP, ERROR e.Message or s.Command s.Mode (e.Dir) (s.Launch e.ProgramArguments) s.Verbose (e.Manifest).
+// The result: HELP, ERROR e.Message or s.Command s.Mode (e.Dir) (s.Launch e.ProgramArguments) s.Verbose s.Dll (e.Manifest).
 $FUNC ParseArgs
 {
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) = <Done s.C s.M (e.D) (e.P) s.V (e.F)>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--run') e.R = <Done s.C s.M (e.D) (PROGRAM <ProgArgs e.R>) s.V (e.F)>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-r') e.R = <Done s.C s.M (e.D) (PROGRAM <ProgArgs e.R>) s.V (e.F)>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--debugger') e.R = <Done s.C s.M (e.D) (DEBUGGER <ProgArgs e.R>) s.V (e.F)>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-g') e.R = <Done s.C s.M (e.D) (DEBUGGER <ProgArgs e.R>) s.V (e.F)>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--debug') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) (e.F) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-d') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) (e.F) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--verbose') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) (e.F) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-v') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) (e.F) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--help') e.R = HELP;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-h') e.R = HELP;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-p') (e.X) e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (e.X) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--project') (e.X) e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (e.X) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-p') e.R = ERROR 'the option -p needs the name of a manifest';
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('--project') e.R = ERROR 'the option --project needs the name of a manifest';
-    (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('build') e.R = <ParseArgs (BUILD) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
-    (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('compile') e.R = <ParseArgs (COMPILE) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
-    (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('rebuild') e.R = <ParseArgs (REBUILD) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
-    (NONE) (s.M) (e.D) (e.P) (s.V) (e.F) ('clean') e.R = <ParseArgs (CLEAN) (s.M) (e.D) (e.P) (s.V) (e.F) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) ('-' e.O) e.R = ERROR 'unknown option: -' e.O;
-    (s.C) (s.M) () (e.P) (s.V) (e.F) (e.X) e.R = <ParseArgs (s.C) (s.M) (e.X) (e.P) (s.V) (e.F) e.R>;
-    (s.C) (s.M) (e.D) (e.P) (s.V) (e.F) (e.X) e.R = ERROR 'too many arguments: ' e.X;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) = <Done s.C s.M (e.D) (e.P) s.V s.Y (e.F)>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--run') e.R = <Done s.C s.M (e.D) (PROGRAM <ProgArgs e.R>) s.V s.Y (e.F)>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-r') e.R = <Done s.C s.M (e.D) (PROGRAM <ProgArgs e.R>) s.V s.Y (e.F)>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--debugger') e.R = <Done s.C s.M (e.D) (DEBUGGER <ProgArgs e.R>) s.V s.Y (e.F)>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-g') e.R = <Done s.C s.M (e.D) (DEBUGGER <ProgArgs e.R>) s.V s.Y (e.F)>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--debug') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-d') e.R = <ParseArgs (s.C) (DEBUG) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--verbose') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) (s.Y) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-v') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) (s.Y) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--dll') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (ON) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-l') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (ON) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--help') e.R = HELP;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-h') e.R = HELP;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-p') (e.X) e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.X) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--project') (e.X) e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.X) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-p') e.R = ERROR 'the option -p needs the name of a manifest';
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--project') e.R = ERROR 'the option --project needs the name of a manifest';
+    (NONE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('build') e.R = <ParseArgs (BUILD) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
+    (NONE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('compile') e.R = <ParseArgs (COMPILE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
+    (NONE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('rebuild') e.R = <ParseArgs (REBUILD) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
+    (NONE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('clean') e.R = <ParseArgs (CLEAN) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-' e.O) e.R = ERROR 'unknown option: -' e.O;
+    (s.C) (s.M) () (e.P) (s.V) (s.Y) (e.F) (e.X) e.R = <ParseArgs (s.C) (s.M) (e.X) (e.P) (s.V) (s.Y) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) (e.X) e.R = ERROR 'too many arguments: ' e.X;
 }
 
 // The arguments after --run or --debugger are passed to the program as one string; each of them is quoted for the shell.
@@ -90,9 +93,9 @@ $FUNC ProgArgs
 // Defaults: the command is build, the directory is the current one.
 $FUNC Done
 {
-    NONE s.M (e.D) (e.P) s.V (e.F) = <Done BUILD s.M (e.D) (e.P) s.V (e.F)>;
-    s.C s.M () (e.P) s.V (e.F) = <Done s.C s.M ('.') (e.P) s.V (e.F)>;
-    s.C s.M (e.D) (e.P) s.V (e.F) = s.C s.M (<StripTrail <StripQuote <Platform> e.D>>) (e.P) s.V (e.F);
+    NONE s.M (e.D) (e.P) s.V s.Y (e.F) = <Done BUILD s.M (e.D) (e.P) s.V s.Y (e.F)>;
+    s.C s.M () (e.P) s.V s.Y (e.F) = <Done s.C s.M ('.') (e.P) s.V s.Y (e.F)>;
+    s.C s.M (e.D) (e.P) s.V s.Y (e.F) = s.C s.M (<StripTrail <StripQuote <Platform> e.D>>) (e.P) s.V s.Y (e.F);
 }
 
 // On Windows "my dir\" is read as my dir" (\" is a quote for the C library): the quote cannot be in a name, so it is removed.
@@ -106,9 +109,9 @@ $FUNC Dispatch
 {
     HELP = <Usage>;
     ERROR e.M = <Fail e.M>;
-    s.C s.M (e.D) (s.L e.P) s.V (e.F) =
+    s.C s.M (e.D) (s.L e.P) s.V s.Y (e.F) =
         <CheckLaunch s.C s.L>
-        <Setup s.M (e.D) s.V>
+        <Setup s.M (e.D) s.V s.Y s.C>
         <Rp 'prj' '=' <ManifestName e.F>>
         <Rp 'command' '=' s.C>
         <Command s.C (s.L e.P)>;
@@ -160,6 +163,7 @@ $FUNC Usage
         <Prouts 'Options:'>
         <Prouts '  -d, --debug           debug mode: no optimization, debug information, trace; the files are in build/debug/<target>/<manifest>'>
         <Prouts '  -v, --verbose         print the commands that ' <ProgName> ' executes'>
+        <Prouts '  -l, --dll             link the program with the dynamic library of RefalAB (refalabdll) instead of the static one'>
         <Prouts '  -p, --project <file>  the manifest of the program (the default is refalab.prj): one directory may have several programs'>
         <Prouts '  -h, --help            print this text'>
         <Prouts '  -r, --run [args]      run the program after build or rebuild; it must be the last option'>

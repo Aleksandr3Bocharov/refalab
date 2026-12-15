@@ -7,11 +7,14 @@
 // build_refalab.c
 // The builder of the RefalAB system: it needs only clang and no other tools
 // or scripts. Build and run it with one command:
-//     POSIX:   clang -DPOSIX build_refalab.c -o build_refalab && ./build_refalab
+//     POSIX:   clang -DREFALAB_POSIX build_refalab.c -o build_refalab && ./build_refalab
+//     Apple:   clang -DREFALAB_APPLE build_refalab.c -o build_refalab && ./build_refalab
 //     Windows: clang build_refalab.c -o build_refalab.exe && build_refalab.exe
 // Only the release variant is built by default.
-// As everywhere in RefalAB, the directive POSIX selects the POSIX environment;
-// without it the Windows environment is assumed.
+// As everywhere in RefalAB, the directive REFALAB_POSIX selects the POSIX environment (Linux, BSD) and the directive
+// REFALAB_APPLE selects the Apple environment (macOS); without them the Windows environment is assumed.
+// The directives are independent and cannot be defined together. The builder does not check them against the real
+// system: the one who builds the system is responsible for the right directive.
 // Usage:
 //     build_refalab            - build the release variant
 //     build_refalab all        - build the release and the debug variants (-Dmdebug)
@@ -21,12 +24,15 @@
 // the user; "clean" removes it from PATH without asking.
 //     Windows: the user variable Path in the registry (HKCU\Environment), the added directory
 //              is remembered in HKCU\Software\RefalAB (BinDir) to remove the old one later;
-//     POSIX:   a block between the lines "# >>> refalab >>>" and "# <<< refalab <<<"
+//     POSIX, Apple: a block between the lines "# >>> refalab >>>" and "# <<< refalab <<<"
 //              in the startup file of the shell (~/.zshrc, ~/.bashrc or ~/.profile).
 // Result:
 //     bin/refalabc, bin/refalabc_dbg                    - the compilers
 //     bin/refalabb, bin/refalabb_dbg                    - the builders of RefalAB programs (src/builder, written in RefalAB)
 //     lib/librefalab.a, lib/librefalab_dbg.a            - the libraries
+//     bin/refalabdll[_dbg].dll, lib/librefalabdll[_dbg].a - the dynamic libraries and their import libraries (Windows)
+//     lib/librefalabdll[_dbg].so                        - the dynamic libraries (POSIX)
+//     lib/librefalabdll[_dbg].dylib                     - the dynamic libraries (Apple)
 //     lib/obj/refalab_initiator[_dbg].o, lib/obj/refalab_debugger[_dbg].o
 // The files with the suffix _dbg belong to the debug variant: "all" builds them.
 // The intermediate objects are in build/<variant>/{comp,inter,builder}.
@@ -44,7 +50,11 @@
 #include <sys/stat.h>
 #include <time.h>
 
-#if !defined(POSIX)
+#if defined(REFALAB_POSIX) && defined(REFALAB_APPLE)
+#error "REFALAB_POSIX and REFALAB_APPLE cannot be defined together"
+#endif
+
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
 #include <direct.h>
 #include <windows.h>
 #define popen _popen
@@ -54,10 +64,23 @@
 #define RMDIR(path) _rmdir(path)
 #define LSTAT(path, st) stat(path, st) // no symbolic links to care about on Windows
 #define EXE ".exe"                      // the suffix of the executables
-#define PLATFORM_CFLAGS ""              // no -DPOSIX on Windows
+#define PLATFORM_CFLAGS ""              // no -DREFALAB_POSIX and no -DREFALAB_APPLE on Windows
 #define PLATFORM_LFLAGS "-pthread -static " // the linker flags of the compiler
 #define PLATFORM_SRC "xplatform_win"    // the platform module built as xplatform.o
-#define OTHER_PLATFORM_SRC "xplatform_posix"
+#define OTHER_PLATFORM_SRC1 "xplatform_posix" // the platform modules of the other platforms are not built
+#define OTHER_PLATFORM_SRC2 "xplatform_apple"
+#elif defined(REFALAB_APPLE)
+#include <unistd.h>
+#define MKDIR(path) mkdir(path, 0755)
+#define GETCWD(buf, size) getcwd(buf, size)
+#define RMDIR(path) rmdir(path)
+#define LSTAT(path, st) lstat(path, st) // a symbolic link is removed, never followed
+#define EXE ""
+#define PLATFORM_CFLAGS " -DREFALAB_APPLE"
+#define PLATFORM_LFLAGS ""
+#define PLATFORM_SRC "xplatform_apple"
+#define OTHER_PLATFORM_SRC1 "xplatform_win"
+#define OTHER_PLATFORM_SRC2 "xplatform_posix"
 #else
 #include <unistd.h>
 #define MKDIR(path) mkdir(path, 0755)
@@ -65,11 +88,16 @@
 #define RMDIR(path) rmdir(path)
 #define LSTAT(path, st) lstat(path, st) // a symbolic link is removed, never followed
 #define EXE ""
-#define PLATFORM_CFLAGS " -DPOSIX"
+#define PLATFORM_CFLAGS " -DREFALAB_POSIX"
 #define PLATFORM_LFLAGS ""
 #define PLATFORM_SRC "xplatform_posix"
-#define OTHER_PLATFORM_SRC "xplatform_win"
+#define OTHER_PLATFORM_SRC1 "xplatform_win"
+#define OTHER_PLATFORM_SRC2 "xplatform_apple"
 #endif
+
+// Is the source file the platform module of another platform
+#define IS_OTHER_PLATFORM(name) \
+    (strcmp(name, OTHER_PLATFORM_SRC1 ".ref") == 0 || strcmp(name, OTHER_PLATFORM_SRC2 ".ref") == 0)
 
 #define CMD_SIZE 8192
 #define MAX_FILES 256
@@ -104,7 +132,7 @@ static void run(const char *command)
     char cmd[CMD_SIZE];
     strncpy(cmd, command, sizeof cmd - 1);
     cmd[sizeof cmd - 1] = '\0';
-#if !defined(POSIX)
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
     for (char *p = cmd; *p != '\0'; p++)
         if (*p == '/')
             *p = '\\';
@@ -390,7 +418,7 @@ static void build_inter(const variant_t *v)
     for (int i = 0; i < nr; i++)
     {
         const char *objname;
-        if (strcmp(rnames[i], OTHER_PLATFORM_SRC ".ref") == 0)
+        if (IS_OTHER_PLATFORM(rnames[i]))
             continue;
         rnames[i][strlen(rnames[i]) - 4] = '\0'; // drop ".ref"
         objname = strcmp(rnames[i], PLATFORM_SRC) == 0 ? "xplatform" : rnames[i];
@@ -414,6 +442,111 @@ static void build_inter(const variant_t *v)
         remove_tree(lib);
         run(ar);
     }
+    free_names(cnames, nc);
+    free_names(rnames, nr);
+}
+
+// The files of the dynamic library with the suffix of the variant
+static void dll_names(const variant_t *v, char *dll, char *implib, size_t size)
+{
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    snprintf(dll, size, "bin/refalabdll%s.dll", v->suffix);
+    snprintf(implib, size, "lib/librefalabdll%s.a", v->suffix);
+#elif defined(REFALAB_APPLE)
+    snprintf(dll, size, "lib/librefalabdll%s.dylib", v->suffix);
+    snprintf(implib, size, "%s", dll); // there is no import library on POSIX and Apple
+#else
+    snprintf(dll, size, "lib/librefalabdll%s.so", v->suffix);
+    snprintf(implib, size, "%s", dll);
+#endif
+}
+
+// Build the dynamic library from the same modules as the static one (build_inter must be called before).
+// Windows: bin/refalabdll[_dbg].dll and the import library lib/librefalabdll[_dbg].a; the code of Windows
+// is position independent, so the objects of the static library are linked. The data of the library
+// (the labels of the functions, refal) is imported by the MinGW auto-import of the linker.
+// POSIX: lib/librefalabdll[_dbg].so, Apple: lib/librefalabdll[_dbg].dylib; they need position independent objects, which are built
+// apart in build/<variant>/dll, so the static library stays as fast as before.
+// The names are not librefalab.*, so that -lrefalab always means the static library.
+static void build_dll(const variant_t *v)
+{
+    char *cnames[MAX_FILES], *rnames[MAX_FILES];
+    char cmd[CMD_SIZE], link[CMD_SIZE], obj[512], src[512], dll[128], implib[128];
+    time_t newest_obj = 0;
+    int rebuilt = 0; // some object was compiled by this run
+    int nc = list_files("src/inter", ".c", cnames);
+    int nr = list_files("src/inter", ".ref", rnames);
+
+    printf("=== Building dynamic library (%s) ===\n", v->name);
+    dll_names(v, dll, implib, sizeof dll);
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    snprintf(link, sizeof link, "clang -shared -o %s -Wl,--export-all-symbols -Wl,--out-implib,%s", dll, implib);
+#else
+    snprintf(src, sizeof src, "build/%s/dll", v->name);
+    make_dir(src);
+#if defined(REFALAB_APPLE)
+    snprintf(link, sizeof link, "clang -dynamiclib -Wl,-install_name,@rpath/librefalabdll%s.dylib -o %s", v->suffix, dll);
+#else
+    snprintf(link, sizeof link, "clang -shared -Wl,--no-undefined -Wl,-soname,librefalabdll%s.so -o %s", v->suffix, dll);
+#endif
+    time_t hdr = newest("src/inter", ".h");
+#endif
+
+    for (int i = 0; i < nc; i++)
+    {
+        if (strcmp(cnames[i], "initiator.c") == 0 || strcmp(cnames[i], "debugger.c") == 0)
+            continue; // they are linked with the program
+        cnames[i][strlen(cnames[i]) - 2] = '\0';
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+        snprintf(obj, sizeof obj, "build/%s/inter/%s.o", v->name, cnames[i]);
+#else
+        snprintf(src, sizeof src, "src/inter/%s.c", cnames[i]);
+        snprintf(obj, sizeof obj, "build/%s/dll/%s.o", v->name, cnames[i]);
+        if (stale(obj, mtime(src) > hdr ? mtime(src) : hdr))
+        {
+            snprintf(cmd, sizeof cmd, "clang %s -fPIC" PLATFORM_CFLAGS " -c %s -o %s", v->cflags, src, obj);
+            run(cmd);
+            rebuilt = 1;
+        }
+#endif
+        if (mtime(obj) > newest_obj)
+            newest_obj = mtime(obj);
+        strncat(link, " ", sizeof link - strlen(link) - 1);
+        strncat(link, obj, sizeof link - strlen(link) - 1);
+    }
+    for (int i = 0; i < nr; i++)
+    {
+        const char *objname;
+        if (IS_OTHER_PLATFORM(rnames[i]))
+            continue;
+        rnames[i][strlen(rnames[i]) - 4] = '\0';
+        objname = strcmp(rnames[i], PLATFORM_SRC) == 0 ? "xplatform" : rnames[i];
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+        snprintf(obj, sizeof obj, "build/%s/inter/%s.o", v->name, objname);
+#else
+        // the LLVM IR is left by the compilation of the module for the static library
+        snprintf(src, sizeof src, "build/%s/tmp/%s.ll", v->name, rnames[i]);
+        snprintf(obj, sizeof obj, "build/%s/dll/%s.o", v->name, objname);
+        if (stale(obj, mtime(src)))
+        {
+            snprintf(cmd, sizeof cmd, "clang %s -fPIC -c %s -o %s", v->llflags, src, obj);
+            run(cmd);
+            rebuilt = 1;
+        }
+#endif
+        if (mtime(obj) > newest_obj)
+            newest_obj = mtime(obj);
+        strncat(link, " ", sizeof link - strlen(link) - 1);
+        strncat(link, obj, sizeof link - strlen(link) - 1);
+    }
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    // the threads library (winpthread) is linked into the DLL, so it needs no other DLL of MinGW
+    strncat(link, " -Wl,-Bstatic -pthread", sizeof link - strlen(link) - 1);
+#else
+    strncat(link, " -pthread -lm", sizeof link - strlen(link) - 1);
+#endif
+    if (rebuilt || stale(dll, newest_obj) || stale(implib, newest_obj))
+        run(link);
     free_names(cnames, nc);
     free_names(rnames, nr);
 }
@@ -489,14 +622,14 @@ static void bin_dir(char *dir, size_t size)
     if (GETCWD(cwd, sizeof cwd) == NULL)
         fail("cannot get the current directory", ".");
     snprintf(dir, size, "%s/bin", cwd);
-#if !defined(POSIX)
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
     for (char *p = dir; *p != '\0'; p++)
         if (*p == '/')
             *p = '\\';
 #endif
 }
 
-#if !defined(POSIX)
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
 
 // Windows: the user variable Path in the registry (HKCU\Environment). The directory that was added
 // to Path is remembered in HKCU\Software\RefalAB, the value BinDir: it is what lets the old directory
@@ -791,7 +924,7 @@ static rc_info_t rc_scan(const char *path, const char *quoted, int rewrite)
     return info;
 }
 
-// POSIX: a block in the startup file of the shell of the user.
+// POSIX and Apple: a block in the startup file of the shell of the user.
 // PATH_CHECK:  returns 1 if there is exactly one block of RefalAB and it is for dir.
 // PATH_ADD:    removes all the blocks of RefalAB from all the files and adds one for dir.
 // PATH_REMOVE: removes all the blocks of RefalAB (of any directory) from all the files;
@@ -939,7 +1072,10 @@ int main(int argc, char *argv[])
     for (int i = 0; i <= last; i++)
         build_comp(&variants[i]);
     for (int i = 0; i <= last; i++)
+    {
         build_inter(&variants[i]);
+        build_dll(&variants[i]);
+    }
     for (int i = 0; i <= last; i++)
         build_builder(&variants[i]);
     printf("=======================================================\n");

@@ -9,7 +9,7 @@ $START BBMANIFEST;
 $ENTRY LoadProject, ManifestPath, GetAll;
 $EXTERN Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Rp, Same, Shown, TokAll, NONE;
 $EXTERN RELEASE, DEBUG, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, True, False, NULL, Feof;
-$EXTERN Ferror, Windows, POSIX;
+$EXTERN Ferror, Windows, POSIX, APPLE;
 $EMPTY ENTRY, KEY, ATOM, REFMOD, CMOD, PROG, MODC;
 // The ASCII characters (the codes 0..127).
 $SPEC Ascii ['\0'..'\x7f'];
@@ -39,7 +39,7 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 // even after =, unless the word Plain is the next atom after =: (CFlags = Plain '-Wall' '-O2'). Plain is for a module that
 // does not use RefalAB; it is allowed only after = in CFlags and LLFlags. The last entry with = decides: Plain stays
 // until another entry with = (without Plain) replaces it; the entries that add options do not change it.
-// The sections (Posix ...), (Windows ...), (Release ...) and (Debug ...) contain entries, which are used only on this platform
+// The sections (Posix ...), (Apple ...), (Windows ...), (Release ...) and (Debug ...) contain entries, which are used only on this platform
 // or in this mode; they may be nested one in another and may be in a module:
 //     (Libs 'raylib' 'm')
 //     (Windows (Libs 'opengl32' 'gdi32' 'winmm') (LibDirs 'F:\\raylib\\lib'))
@@ -239,6 +239,7 @@ $FUNC ValidMod
 $FUNC Section
 {
     'posix' = True;
+    'apple' = True;
     'windows' = True;
     'release' = True;
     'debug' = True;
@@ -280,6 +281,7 @@ $FUNC Unplaced
 $FUNC Cond
 {
     'posix' = <Same POSIX <Platform>>;
+    'apple' = <Same APPLE <Platform>>;
     'windows' = <Same WINDOWS <Platform>>;
     'release' = <Same RELEASE <Cp 'mode'>>;
     'debug' = <Same DEBUG <Cp 'mode'>>;
@@ -303,7 +305,7 @@ $FUNC Atoms
     (e.K) (ATOM s.L s.C e.A) e.R = (s.L s.C e.A) <Atoms (e.K) e.R>;
     (e.K) (KEY s.L s.C e.W) e.R = <BareWord (s.L s.C) (e.K) (e.W) <Lower e.W>> <Atoms (e.K) e.R>;
     (e.K) (ENTRY s.L s.C e.X) e.R =
-        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Windows, Release, Debug and the entry Module can'>;
+        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug and the entry Module can'>;
 }
 
 // (Module file e.Entries): the entries of one module.

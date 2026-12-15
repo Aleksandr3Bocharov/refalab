@@ -7,7 +7,7 @@
 $START BBSHELL;
 
 $ENTRY Q, QF, MaxCommand, Sh, ShowLog;
-$EXTERN Lengthw, Nrel, Cp, Fail, Load_File, Platform, Prouts, System, ON, OFF, True, False, NULL, Windows, POSIX, EOF;
+$EXTERN Lengthw, Nrel, Cp, Fail, Load_File, Platform, Prouts, System, ON, OFF, True, False, NULL, Windows, POSIX, APPLE, EOF;
 $SPEC Line_Break '\n\r';
 // The characters that need no quotes in an argument of a command: on POSIX and on Windows (the sign =, the comma and the
 // backslash are special for cmd.exe or for sh, so they are not in the sets where they matter).
@@ -34,14 +34,14 @@ $FUNC Q
 
 $FUNC Q1
 {
-    POSIX e.A = <Q2 <SafePosix e.A> POSIX e.A>;
+    s(POSIX APPLE).S e.A = <Q2 <SafePosix e.A> s.S e.A>;
     WINDOWS e.A = <QW <SafeWindows e.A> e.A>;
 }
 
 $FUNC Q2
 {
     True s.P e.A = e.A;
-    False POSIX e.A = '\x27' <QPosix e.A> '\x27';
+    False s(POSIX APPLE).S e.A = '\x27' <QPosix e.A> '\x27';
 }
 
 // An argument for a program on Windows: first the quotes of the C library of the program, then, if the argument has
@@ -94,7 +94,7 @@ $FUNC QF
 
 $FUNC QF1
 {
-    POSIX e.A = <Q e.A>;
+    s(POSIX APPLE).S e.A = <Q e.A>;
     WINDOWS e.A = <QF2 <SafeWindows e.A> e.A>;
 }
 
@@ -196,7 +196,7 @@ $FUNC Sh1
 // command is put in one more pair of them on Windows.
 $FUNC Sh2
 {
-    POSIX e.C = <System e.C>;
+    s(POSIX APPLE).S e.C = <System e.C>;
     WINDOWS e.C = <System '"' e.C '"'>;
 }
 

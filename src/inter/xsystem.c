@@ -53,7 +53,7 @@ G_L_B uint8_t refalab_arg = '\122';
 void (*arg_1)(void) = arg_;
 
 // System: <System e.Command> - runs the command by the C function system() and returns its
-// status as a macrodigit, with a sign '-' when it is negative. POSIX: the exit code of the process,
+// status as a macrodigit, with a sign '-' when it is negative. POSIX and Apple: the exit code of the process,
 // 128 + the number of the signal for a killed process, otherwise -1. The command is limited to
 // 8191 characters.
 static void system_(void)
@@ -68,7 +68,7 @@ static void system_(void)
     }
     fflush(stdout); // keep the order of the output of the program and of the command
     int system_result = system(command);
-#if defined POSIX
+#if defined REFALAB_POSIX || defined REFALAB_APPLE
     if (WIFEXITED(system_result) != 0)
         system_result = WEXITSTATUS(system_result);
     else if (WIFSIGNALED(system_result) != 0)
@@ -213,7 +213,7 @@ char get_current_dir_0[] = {Z7 'G', 'E', 'T', '_', 'C', 'U', 'R', 'R', 'E', 'N',
 G_L_B uint8_t refalab_get_current_dir = '\122';
 void (*get_current_dir_1)(void) = get_current_dir_;
 
-// Real_Path: <Real_Path e.FileName> - POSIX: the absolute path of the file with all symbolic links,
+// Real_Path: <Real_Path e.FileName> - POSIX and Apple: the absolute path of the file with all symbolic links,
 // "." and ".." resolved by realpath(); the symbol NULL when it cannot be resolved (there is no such file).
 // Windows: the argument as it is (symbolic links to executables are rare there).
 static void real_path_(void)
@@ -226,7 +226,7 @@ static void real_path_(void)
         refal.upshot = 2;
         return;
     }
-#if defined POSIX
+#if defined REFALAB_POSIX || defined REFALAB_APPLE
     char *real_path_result = realpath(file_name, NULL);
     if (real_path_result == NULL)
     {
