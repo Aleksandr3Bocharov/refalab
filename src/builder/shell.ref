@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-13
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, quoting and execution of the commands of the operating system.
@@ -9,7 +9,7 @@ $START BBSHELL;
 $ENTRY Q, QF, MaxCommand, Sh, ShowLog;
 $EXTERN Lengthw, Nrel, Cp, Fail, Load_File, Platform, Prouts, System, ON, OFF, True, False, NULL, Windows, POSIX, APPLE, EOF;
 $SPEC Line_Break '\n\r';
-// The characters that need no quotes in an argument of a command: on POSIX and on Windows (the sign =, the comma and the
+// The characters that need no quotes in an argument of a command: on POSIX and Apple and on Windows (the sign =, the comma and the
 // backslash are special for cmd.exe or for sh, so they are not in the sets where they matter).
 $SPEC Safe_Posix ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+=:,@/%';
 $SPEC Safe_Windows ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+:@/\\';
@@ -17,10 +17,10 @@ $SPEC Safe_Windows ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+:@/\\';
 $SPEC Cmd_Meta '()%!^"<>&|';
 
 // ***************************************************************************
-// The quoting of the arguments of a command. The commands are run by the function System, that is, by sh (POSIX) or by
+// The quoting of the arguments of a command. The commands are run by the function System, that is, by sh (POSIX and Apple) or by
 // cmd.exe (Windows), which read the line again: a space separates the arguments, and characters like $ ; & | < > ( ) ' "
 // are special. <Q e.Argument> gives the argument in the form that the shell passes to the program as it is.
-// POSIX: the argument is in apostrophes, an apostrophe inside is written as '\'' (nothing else is special in apostrophes).
+// POSIX and Apple: the argument is in apostrophes, an apostrophe inside is written as '\'' (nothing else is special in apostrophes).
 // Windows: a command is read twice, by cmd.exe and then by the C library of the program. The argument is in double quotes
 // by the rules of the C library: a double quote is written as \", the backslashes before it (and before the closing quote)
 // are doubled. cmd.exe does not know \", so an argument with a double quote or % is also protected by ^ (see Caret).

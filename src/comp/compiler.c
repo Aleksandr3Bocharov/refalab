@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-14
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file compiler.c  ----------
@@ -8,6 +8,9 @@
 //---------------------------------------
 
 #define _POSIX_C_SOURCE 199309L
+#if defined REFALAB_APPLE
+#define _DARWIN_C_SOURCE // Apple: with only _POSIX_C_SOURCE clock_gettime is not declared
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -335,7 +338,7 @@ int main(int argc, char *argv[])
     scanner.module_number = 0;
     printf("\n");
     // Aleksandr Bocharov   // compiler version
-    printf("RefalAB Version 2.3-dev 20261215 (c) Aleksandr Bocharov\n");
+    printf("RefalAB Version 2.3-dev 20261214 (c) Aleksandr Bocharov\n");
     printf("https://github.com/Aleksandr3Bocharov/refalab\n");
     printf("Compiled with clang version: %s\n", CLANG_VERSION);
     printf("Target: %s\n", CLANG_TARGET_TRIPLE);

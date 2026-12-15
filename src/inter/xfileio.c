@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-14
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xfileio.c  ----------
@@ -9,6 +9,9 @@
 //--------------------------------------
 
 #define _POSIX_C_SOURCE 200809L
+#if defined REFALAB_APPLE
+#define _DARWIN_C_SOURCE // Apple: with only _POSIX_C_SOURCE struct stat has no st_mtimespec
+#endif
 #define _FILE_OFFSET_BITS 64
 
 #include <stdio.h>

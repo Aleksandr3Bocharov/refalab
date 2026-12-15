@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-13
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the manifest of the program: the tree, its check and its entries.
@@ -35,7 +35,7 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 // then the entries of the program, then the entries of the module, in the order of writing. An entry adds its atoms
 // to the options of the layers below. If the first atom of an entry is the sign =, the entry replaces them: everything collected
 // before it is dropped. The sign = is allowed only as the first atom in CFlags, LLFlags and LFlags. The options that the modules need
-// for the RefalAB system (-DPOSIX, -Dmdebug in the debug mode, -I<RefalAB>/include, -Wno-override-module) are added
+// for the RefalAB system (-DREFALAB_POSIX or -DREFALAB_APPLE, -Dmdebug in the debug mode, -I<RefalAB>/include, -Wno-override-module) are added
 // even after =, unless the word Plain is the next atom after =: (CFlags = Plain '-Wall' '-O2'). Plain is for a module that
 // does not use RefalAB; it is allowed only after = in CFlags and LLFlags. The last entry with = decides: Plain stays
 // until another entry with = (without Plain) replaces it; the entries that add options do not change it.

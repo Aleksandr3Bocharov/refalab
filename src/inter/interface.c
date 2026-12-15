@@ -8,6 +8,9 @@
 //----------------------------------------
 
 #define _POSIX_C_SOURCE 199309L
+#if defined REFALAB_APPLE
+#define _DARWIN_C_SOURCE // Apple: with only _POSIX_C_SOURCE clock_gettime is not declared
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>

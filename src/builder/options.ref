@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-13
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the options of the compilers and of the linker.
@@ -89,7 +89,8 @@ $FUNC DllTag
 // On POSIX and Apple the program remembers where to look for the dynamic library (rpath): first its own directory
 // ($ORIGIN on POSIX, @loader_path on Apple), then lib of RefalAB. So a program given away with the library beside it
 // works, as on Windows. -Xlinker passes a path with commas as it is.
-// On Windows there is no rpath: refalabdll.dll is found through PATH (the directory bin of RefalAB).
+// On Windows there is no rpath: refalabdll.dll is searched first in the directory of the program, then in PATH
+// (the directory bin of RefalAB must be there).
 $FUNC RunPath
 {
     ON POSIX = <RunPath1 '$ORIGIN'>;
@@ -140,7 +141,7 @@ $FUNC Initiator
 
 // The end of the command of the linker. On Windows (MinGW) -Wl,-Bstatic is before -pthread and the default libraries
 // of the compiler, so they, including the threads library (winpthread), are always linked statically, and the executable
-// file does not need their DLLs. The libraries before it are linked as on POSIX: a dynamic library if there is one,
+// file does not need their DLLs. The libraries before it are linked as on POSIX and Apple: a dynamic library if there is one,
 // otherwise a static one; a library that must be static is written in LFlags between -Wl,-Bstatic and -Wl,-Bdynamic.
 $FUNC LinkPlatform
 {
