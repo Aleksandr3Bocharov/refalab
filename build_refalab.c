@@ -17,7 +17,7 @@
 // system: the one who builds the system is responsible for the right directive.
 // Usage:
 //     build_refalab            - build the release variant
-//     build_refalab all        - build the release and the debug variants (-Dmdebug)
+//     build_refalab all        - build the release and the debug variants (-DREFALAB_DEBUG)
 //     build_refalab clean      - remove build/, bin/ and lib/ and remove bin/ from PATH
 //     build_refalab help       - print this usage (also: -h, --help)
 // After a successful build it offers to add the directory bin to the PATH of
@@ -113,7 +113,7 @@ typedef struct
 
 static const variant_t variants[] = {
     {"release", "", "-pipe -Wall -O2", "-O2 -Wno-override-module"},
-    {"debug", "_dbg", "-pipe -Wall -O0 -g -Dmdebug", "-O0 -g -Wno-override-module"}};
+    {"debug", "_dbg", "-pipe -Wall -O0 -g -DREFALAB_DEBUG", "-O0 -g -Wno-override-module"}};
 
 // The defines with the version, the target and the thread model of clang
 static char clang_defs[512];

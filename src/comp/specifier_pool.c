@@ -58,7 +58,7 @@ void specifier_pool_clear(void)
     while (current != NULL)
     {
         T_UNIQUE_SPECIFIER *next = current->next;
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(specifier_pool_clear): current=%p bytes=%p addresses=%p\n", (void *)current, (void *)current->bytes, (void *)current->addresses);
 #endif
         free(current->bytes);
@@ -68,7 +68,7 @@ void specifier_pool_clear(void)
         current = next;
     }
     pool_head = NULL;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "free(specifier_pool_clear): spec_buffer=%p pending_addresses=%p\n", (void *)spec_buffer, (void *)pending_addresses);
 #endif
     free(spec_buffer);
@@ -95,7 +95,7 @@ void specifier_buffer_begin(void)
     collecting = true;
     spec_buffer_size = 0;
     pending_count = 0;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "specifier_buffer_begin: collecting=true\n");
 #endif
 }
@@ -113,7 +113,7 @@ static void ensure_buffer_capacity(size_t needed)
             error_no_memory();
         spec_buffer = new_buffer;
         spec_buffer_capacity = new_capacity;
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "realloc(ensure_buffer_capacity): spec_buffer=%p spec_buffer_capacity=%zu\n", (void *)spec_buffer, spec_buffer_capacity);
 #endif
     }
@@ -126,7 +126,7 @@ void specifier_buffer_append_byte(uint8_t byte)
         return;
     ensure_buffer_capacity(spec_buffer_size + 1);
     spec_buffer[spec_buffer_size++] = byte;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "specifier_buffer_append_byte: byte=0x%02X size=%zu\n", byte, spec_buffer_size);
 #endif
 }
@@ -145,7 +145,7 @@ void specifier_buffer_append_address(T_LABEL *label)
             error_no_memory();
         pending_addresses = new_pending;
         pending_capacity = new_capacity;
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "realloc(specifier_buffer_append_address): pending_addresses=%p pending_capacity=%zu\n", (void *)pending_addresses, pending_capacity);
 #endif
     }
@@ -155,7 +155,7 @@ void specifier_buffer_append_address(T_LABEL *label)
     ensure_buffer_capacity(spec_buffer_size + LBLL);
     memset(spec_buffer + spec_buffer_size, 0, LBLL);
     spec_buffer_size += LBLL;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "specifier_buffer_append_address: label=%p offset=%zu size=%zu\n", (void *)label, spec_buffer_size - LBLL, spec_buffer_size);
 #endif
 }
@@ -172,7 +172,7 @@ void specifier_buffer_append_symbol(const T_LINKTI *code)
     spec_buffer_size += ZBLL;
     if (code->tag == TAGF)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "specifier_buffer_append_symbol: TAGF codef=%p\n", (void *)code->info.codef);
 #endif
         specifier_buffer_append_address(code->info.codef);
@@ -183,7 +183,7 @@ void specifier_buffer_append_symbol(const T_LINKTI *code)
     {
         spec_buffer[spec_buffer_size] = code->info.infoc;
         memset(spec_buffer + spec_buffer_size + 1, 0, LBLL - 1);
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "specifier_buffer_append_symbol: TAGO infoc=0x%02X\n", (unsigned char)code->info.infoc);
 #endif
     }
@@ -192,7 +192,7 @@ void specifier_buffer_append_symbol(const T_LINKTI *code)
         const uint8_t *info_bytes = (const uint8_t *)&(code->info.coden);
         memcpy(spec_buffer + spec_buffer_size, info_bytes, ZBLL);
         memset(spec_buffer + spec_buffer_size + ZBLL, 0, LBLL - ZBLL);
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "specifier_buffer_append_symbol: TAGN coden=%" PRIu32 "\n", code->info.coden);
 #endif
     }
@@ -1611,7 +1611,7 @@ T_LABEL *specifier_pool_find_or_create(bool symbol_only)
         return NULL;
     if (!minimize_buffer())
         return NULL;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "specifier_pool_find_or_create: searching, buffer_size=%zu\n", spec_buffer_size);
     fprintf(stderr, "  buffer content: ");
     for (size_t i = 0; i < spec_buffer_size && i < 48; i++)
@@ -1630,7 +1630,7 @@ T_LABEL *specifier_pool_find_or_create(bool symbol_only)
         }
         if (current->length != spec_buffer_size)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "  skip spec at %p: length mismatch (%zu != %zu)\n", (void *)current, current->length, spec_buffer_size);
 #endif
             current = current->next;
@@ -1638,7 +1638,7 @@ T_LABEL *specifier_pool_find_or_create(bool symbol_only)
         }
         if (current->address_count != pending_count)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "  skip spec at %p: address_count mismatch (%zu != %zu)\n", (void *)current, current->address_count, pending_count);
 #endif
             current = current->next;
@@ -1646,7 +1646,7 @@ T_LABEL *specifier_pool_find_or_create(bool symbol_only)
         }
         if (memcmp(current->bytes, spec_buffer, spec_buffer_size) != 0)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "  skip spec at %p: bytes mismatch\n", (void *)current);
 #endif
             current = current->next;
@@ -1668,14 +1668,14 @@ T_LABEL *specifier_pool_find_or_create(bool symbol_only)
         }
         if (addresses_match)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "  FOUND existing label=%p\n", (void *)current->label);
 #endif
             if (!symbol_only)
                 current->symbol_only = false;
             return current->label;
         }
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "  skip spec at %p: addresses mismatch\n", (void *)current);
 #endif
         current = current->next;
@@ -1683,13 +1683,13 @@ T_LABEL *specifier_pool_find_or_create(bool symbol_only)
     T_UNIQUE_SPECIFIER *new_spec = malloc(sizeof(T_UNIQUE_SPECIFIER));
     if (new_spec == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "malloc(specifier_pool_find_or_create): new_spec=%p\n", (void *)new_spec);
 #endif
     new_spec->bytes = malloc(spec_buffer_size);
     if (new_spec->bytes == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "malloc(specifier_pool_find_or_create): new_spec->bytes=%p length=%zu\n", (void *)new_spec->bytes, spec_buffer_size);
 #endif
     memcpy(new_spec->bytes, spec_buffer, spec_buffer_size);
@@ -1703,7 +1703,7 @@ T_LABEL *specifier_pool_find_or_create(bool symbol_only)
         new_spec->addresses = malloc(pending_count * sizeof(T_PENDING_ADDRESS));
         if (new_spec->addresses == NULL)
             error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "malloc(specifier_pool_find_or_create): new_spec->addresses=%p count=%zu\n", (void *)new_spec->addresses, pending_count);
 #endif
         memcpy(new_spec->addresses, pending_addresses, pending_count * sizeof(T_PENDING_ADDRESS));
@@ -1712,7 +1712,7 @@ T_LABEL *specifier_pool_find_or_create(bool symbol_only)
         new_spec->addresses = NULL;
     new_spec->next = pool_head;
     pool_head = new_spec;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "  CREATED new label=%p\n", (void *)new_spec->label);
 #endif
     return new_spec->label;
@@ -1840,7 +1840,7 @@ static bool specifiers_equal(const T_UNIQUE_SPECIFIER *a, const T_UNIQUE_SPECIFI
 // to the macrocode.
 void specifier_pool_finalize(void)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "specifier_pool_finalize: begin\n");
 #endif
     // === PASS 1 ===
@@ -1868,7 +1868,7 @@ void specifier_pool_finalize(void)
         {
             if (!other->named && specifiers_equal(current, other))
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fprintf(stderr, "  MERGE: label=%p -> label=%p\n", (void *)other->label, (void *)current->label);
 #endif
                 macrocode_equ((T_LABEL *)other->label, (T_LABEL *)current->label);
@@ -1892,7 +1892,7 @@ void specifier_pool_finalize(void)
     while (current != NULL)
     {
         macrocode_label(current->label);
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "  WRITE: label=%p length=%zu\n", (void *)current->label, current->length);
 #endif
         size_t pos = 0;
@@ -1915,7 +1915,7 @@ void specifier_pool_finalize(void)
         }
         current = current->next;
     }
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "specifier_pool_finalize: end\n");
 #endif
 }

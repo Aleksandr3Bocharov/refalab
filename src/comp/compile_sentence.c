@@ -264,7 +264,7 @@ static bool try_transplant(void);
 static void decompose_holes(void);
 static void load_class_holes(const uint8_t *left_boards, const uint8_t *right_boards, uint8_t count);
 
-#if defined mdebug
+#if defined REFALAB_DEBUG
 // ----------  debug trace helpers  ----------
 static const char *const state_names[] = {
     "GET_LPE",
@@ -552,11 +552,11 @@ void compile_sentence(bool direction)
     last_bracket = 0;
     number_element = 0;
     T_STATES state = GET_LPE;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "compile_sentence: begin direction=%s\n", direction ? "LEFT (left to right)" : "RIGHT (right to left)");
 #endif
     while (true)
-#if defined mdebug
+#if defined REFALAB_DEBUG
         switch (debug_trace_state(state))
 #else
         switch (state)
@@ -580,7 +580,7 @@ void compile_sentence(bool direction)
             left_part_elements[current_left_part_element].eoe_mark = false;
             left_part_elements[current_left_part_element].jump_stack_pointer = 0;
             left_part_elements[current_left_part_element].used = false;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             {
                 size_t line, column;
                 get_location(&line, &column, current_sentence_element.cursor_number);
@@ -782,7 +782,7 @@ void compile_sentence(bool direction)
         case RCG:
             function_definition();
             left_part_elements_count = current_left_part_element;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             debug_dump_left_part();
             debug_dump_variables();
 #endif
@@ -873,7 +873,7 @@ void compile_sentence(bool direction)
             }
             current_left_part_element = current_left_board;
             generate_operator_n(n_ltxt, symbols_count);
-#if defined mdebug
+#if defined REFALAB_DEBUG
             debug_print_left_text("left part (left to right)", current_left_board + 1, 1);
 #endif
             state = LTXT3;
@@ -1149,7 +1149,7 @@ void compile_sentence(bool direction)
             }
             current_left_part_element = current_right_board;
             generate_operator_n(n_rtxt, symbols_count);
-#if defined mdebug
+#if defined REFALAB_DEBUG
             debug_print_left_text("left part (right to left)", current_right_board - 1, -1);
 #endif
             state = RTXT3;
@@ -1422,7 +1422,7 @@ void compile_sentence(bool direction)
             hole_list[current_hole].left_board = current_left_board;
             hole_list[current_hole].right_board = current_right_board;
             current_hole = 1;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             debug_dump_holes();
 #endif
             if (hole_list[current_hole].next_hole == 0)
@@ -1438,7 +1438,7 @@ void compile_sentence(bool direction)
         case NHOLE:
             current_left_board = hole_list[current_hole].left_board;
             current_right_board = hole_list[current_hole].right_board;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "compile_sentence: hole %u boards (%u, %u)\n", current_hole, current_left_board, current_right_board);
 #endif
             current_left_part_element = current_left_board + 1;
@@ -1862,7 +1862,7 @@ void compile_sentence(bool direction)
         // The left part is compiled: n_eor ends it and the output switches to the right part.
         // A counter of bracket levels is initialised for the right part.
         case RCGFIN:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "compile_sentence: left part compiled, jump_stack_pointer=%u, search_budget=%d\n", jump_stack_pointer, (int)search_budget);
             debug_dump_variables();
 #endif
@@ -1886,7 +1886,7 @@ void compile_sentence(bool direction)
         // of the left part, a transplantation is tried (see try_transplant): when it succeeds, the
         // elements of the piece are already consumed and the next element is read.
         case SW_RPE:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "compile_sentence: right part element: ");
             debug_print_sentence_element(&current_sentence_element);
             fprintf(stderr, "\n");
@@ -1977,7 +1977,7 @@ void compile_sentence(bool direction)
             else
             {
                 generate_operator_n(n_text, symbols_count);
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 debug_print_text("right part");
 #endif
                 for (uint8_t k = 0; k < symbols_count; k++)
@@ -2145,7 +2145,7 @@ void compile_sentence(bool direction)
                 scanner.last_error_cursor = current_sentence_element.cursor_number;
                 print_error_string(401, "Too many '(' in right part");
             }
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "compile_sentence: end, right part compiled\n");
 #endif
             compile_output_switch_to_macrocode();
@@ -2400,7 +2400,7 @@ static bool try_transplant(void)
         }
     if (!has_candidate)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "try_transplant: no candidate in the left part for ");
         debug_print_sentence_element(&current_sentence_element);
         fprintf(stderr, "\n");
@@ -2420,13 +2420,13 @@ static bool try_transplant(void)
         rp_elements[rp_count++] = current_sentence_element;
     }
     restore_scanner_state(&saved_state);
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "try_transplant: read ahead %u right part elements, search_budget=%d\n", rp_count, (int)search_budget);
 #endif
     // Step 3: Choose between transplantation of a piece and ordinary generation
     T_TRANSPLANT_OPTION options[OPTIONS_MAX];
     const uint8_t options_count = collect_options(0, used, in_chain, options);
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "try_transplant: %u option(s):\n", options_count);
     for (uint8_t k = 0; k < options_count; k++)
         fprintf(stderr, "    option %u: left part elements [%u..%u] (length %u) replace %u right part element(s)\n", k, options[k].first, options[k].first + options[k].length - 1, options[k].length, options[k].consumed);
@@ -2449,7 +2449,7 @@ static bool try_transplant(void)
             memcpy(next_used, used, sizeof(next_used));
             mark_option_used(next_used, &options[k]);
             const uint16_t cost = 1 + solve(options[k].consumed, next_used, in_chain, best_cost - 1, &budget);
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "try_transplant: option %u cost=%u%s (budget left %d)\n", k, cost, cost < best_cost ? " [best so far]" : "", (int)budget);
 #endif
             if (cost < best_cost)
@@ -2461,7 +2461,7 @@ static bool try_transplant(void)
         // Ordinary generation is chosen only if it is strictly cheaper
         const bool copy_is_better = 1 + solve(copy_unit(0), used, in_chain, best_cost - 1, &budget) < best_cost;
         search_budget -= budget_start - budget;
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "try_transplant: best transplant cost=%u, ordinary generation is %s, nodes spent=%d, sentence budget left=%d\n", best_cost, copy_is_better ? "cheaper" : "not cheaper", (int)(budget_start - budget), (int)search_budget);
 #endif
         if (copy_is_better)
@@ -2472,7 +2472,7 @@ static bool try_transplant(void)
     }
     const uint8_t best_i = options[best_option].first;
     const uint8_t best_length = options[best_option].length;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     if (search_budget <= 0)
         fprintf(stderr, "try_transplant: sentence budget exhausted, the first option is taken\n");
     fprintf(stderr, "try_transplant: transplant option %u, left part elements [%u..%u]\n", best_option, best_i, best_i + best_length - 1);
@@ -2544,7 +2544,7 @@ static bool try_transplant(void)
         }
     }
     // Step 8: Success
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "try_transplant: done, N=%u M=%u non_empty=%d\n", N, M, has_non_empty);
 #endif
     free_scanner_state(&saved_state);
@@ -2562,7 +2562,7 @@ static bool search_variable(bool left_part)
     if (!left_part)
         return false;
     variable_index = variables_count++;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "search_variable: new variable [%u] %.*s\n", variable_index, current_sentence_element.identifier_length, current_sentence_element.identifier);
 #endif
     strncpy(variables[variable_index].identifier, current_sentence_element.identifier, current_sentence_element.identifier_length);
@@ -2664,7 +2664,7 @@ static void decompose_holes(void)
     }
     if (class_count < 2)
         return;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "decompose_holes: %u holes, %u classes, jump_stack_pointer=%u\n", count, class_count, jump_stack_pointer);
 #endif
     // The classes from the last to the second are put on the stack, so the second one is on the top.
@@ -2710,7 +2710,7 @@ static void decompose_holes(void)
 // hole that is not the one just opened n_sb1b2 sets the new boards of the hole.
 static void generate_boards_stoping_brackets(void)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "generate_boards_stoping_brackets: stoped_bracket_flag=%u boards (%u, %u)\n", stoped_bracket_flag, current_left_board, current_right_board);
 #endif
     switch (stoped_bracket_flag)

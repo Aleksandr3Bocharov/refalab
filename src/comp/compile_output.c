@@ -72,7 +72,7 @@ void compile_output_statement_start(void)
 // Outputs one byte of an operator or its operand to the current destination.
 void compile_output_byte(uint8_t byte)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "compile_output_byte: byte=0x%02X mode=%d sentence=%p\n", byte, current_mode, (void *)current_sentence);
 #endif
     switch (current_mode)
@@ -94,7 +94,7 @@ void compile_output_byte(uint8_t byte)
 // Outputs a reference to a label to the current destination.
 void compile_output_address(T_LABEL *label)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "compile_output_address: label=%p mode=%d sentence=%p\n", (void *)label, current_mode, (void *)current_sentence);
 #endif
     switch (current_mode)

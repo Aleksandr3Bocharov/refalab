@@ -15,7 +15,7 @@
 #include "compile_output.h"
 #include "compile_sentence.h"
 
-#if defined mdebug
+#if defined REFALAB_DEBUG
 // names of the assembly language statement codes (see compile_sentence.h)
 // Names of the assembly language statement codes (see compile_sentence.h),
 // indexed by code; used only for the debug trace.
@@ -144,7 +144,7 @@ void debug_print_symbol(const T_LINKTI *code)
 // generate_operator - no operands
 void generate_operator(uint8_t operator)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "generate_operator: %s\n", operator_name(operator));
 #endif
     compile_output_statement_start();
@@ -155,7 +155,7 @@ void generate_operator(uint8_t operator)
 // one numeric operand (a variable or element number)
 void generate_operator_n(uint8_t operator, uint8_t n)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "generate_operator: %s %u\n", operator_name(operator), n);
 #endif
     compile_output_statement_start();
@@ -167,7 +167,7 @@ void generate_operator_n(uint8_t operator, uint8_t n)
 // two numeric operands
 void generate_operator_n_m(uint8_t operator, uint8_t n, uint8_t m)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "generate_operator: %s %u %u\n", operator_name(operator), n, m);
 #endif
     compile_output_statement_start();
@@ -180,7 +180,7 @@ void generate_operator_n_m(uint8_t operator, uint8_t n, uint8_t m)
 // one label operand (a jump target or a function reference)
 void generate_operator_l(uint8_t operator, T_LABEL *l)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "generate_operator: %s label=%p", operator_name(operator), (void *)l);
     if (l != NULL && l->identifier_length != 0)
         fprintf(stderr, " (%.*s)", l->identifier_length, l->identifier);
@@ -196,7 +196,7 @@ void generate_operator_l(uint8_t operator, T_LABEL *l)
 // padded to the size of a pointer (a function label is output as an address).
 void generate_symbol(const T_LINKTI *code)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "generate_symbol: ");
     debug_print_symbol(code);
     fprintf(stderr, "\n");
@@ -230,7 +230,7 @@ void generate_symbol(const T_LINKTI *code)
 // an operator followed by a symbol operand
 void generate_operator_s(uint8_t operator, const T_LINKTI *code)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "generate_operator: %s ", operator_name(operator));
     debug_print_symbol(code);
     fprintf(stderr, "\n");

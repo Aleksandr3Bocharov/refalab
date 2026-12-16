@@ -37,7 +37,7 @@ extern void print_expression_s(const char *begin_string, const T_LINKCB *before,
 extern bool set_eof_linkcb(int file_result, FILE *file, T_LINKCB *linkcb);
 extern T_LINKCB *set_string_expression(const char *string, T_LINKCB *before);
 extern void refal_terminate_memory(void);
-#if defined mdebug
+#if defined REFALAB_DEBUG
 extern void print_memory_state(void);
 #endif
 // Moving of expressions, long integers and comparisons.

@@ -33,7 +33,7 @@ extern void generate_operator_n(uint8_t operator, uint8_t n);
 extern void generate_operator_n_m(uint8_t operator, uint8_t n, uint8_t m);
 extern void generate_operator_s(uint8_t operator, const T_LINKTI *code);
 extern void generate_symbol(const T_LINKTI *code);
-#if defined mdebug
+#if defined REFALAB_DEBUG
 extern const char *operator_name(uint8_t operator);
 extern void debug_print_symbol(const T_LINKTI *code);
 #endif

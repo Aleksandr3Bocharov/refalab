@@ -215,8 +215,8 @@ extern bool check_count_free_memory(size_t count);
 // Runs the interpreter on the given status table.
 extern void refal_run(T_STATUS_TABLE *status_table);
 
-// Debug-build only helpers (compiled with -Dmdebug).
-#if defined mdebug
+// Debug-build only helpers (compiled with -DREFALAB_DEBUG).
+#if defined REFALAB_DEBUG
 extern void print_memory_state(void);
 extern void debug_print_expression(const char *begin_string, const T_LINKCB *before, const T_LINKCB *after);
 #endif

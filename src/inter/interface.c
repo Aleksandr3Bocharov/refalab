@@ -176,7 +176,7 @@ bool more_free_memory(void)
                 free_memory_count++;
                 linkcb_free_memory = linkcb_free_memory->next;
             }
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "more_free_memory: free_memory_count=%" PRIu32 " after collect_garbage\n", free_memory_count);
 #endif
             if (free_memory_count == options.free_memory_count)
@@ -195,7 +195,7 @@ bool more_free_memory(void)
     T_LINKCB *new_block_list_memory = malloc((increase_list_memory + 1) * sizeof(T_LINKCB));
     if (new_block_list_memory == NULL)
         return false;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "more_free_memory: increase_list_memory=%" PRIu32 " after new_block_list_memory=%p\n", increase_list_memory, (void *)new_block_list_memory);
 #endif
     new_block_list_memory->previous = last_block_list_memory;
@@ -358,7 +358,7 @@ void refal_terminate_memory(void)
     {
         T_LINKCB *delete_block_list_memory = last_block_list_memory;
         last_block_list_memory = delete_block_list_memory->previous;
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "refal_terminate_memory: free delete_block_list_memory=%p\n", (void *)delete_block_list_memory);
 #endif
         free(delete_block_list_memory);
@@ -390,7 +390,7 @@ void refal_execute(uint8_t *refalab_function)
         return;
     }
     status_table.stop = MAX_STOP;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     const uint32_t step_stop = status_table.stop;
 #endif
     // States of the run loop: AGAIN - the next portion of steps, DONE - the view field is
@@ -410,7 +410,7 @@ void refal_execute(uint8_t *refalab_function)
         // runs until it stops. A stop for lack of memory is followed by an enlargement of the memory,
         // after which the run continues; a stop at the step limit resets the step counter.
         case AGAIN:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             //	step by step execution with full debug trace information
             if (status_table.dot == NULL)
             {
@@ -466,7 +466,7 @@ void refal_execute(uint8_t *refalab_function)
 #endif
         // The view field has no call brackets left.
         case DONE:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             printf("Concretization is executed\n");
             execute_state = EOJ;
 #else
@@ -497,7 +497,7 @@ void refal_execute(uint8_t *refalab_function)
         }
 }
 
-#if defined mdebug
+#if defined REFALAB_DEBUG
 // debug trace: state of list memory (free cells are counted by walking the free list)
 // Debug trace: the state of the list memory.
 void print_memory_state(void)

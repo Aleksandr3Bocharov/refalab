@@ -84,7 +84,7 @@ static size_t delta;
 // Releases the buffer of a stream.
 static inline void stream_bytes_nodes_clear(T_STREAM_BYTES_NODES *stream_bytes_nodes)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "free(stream_bytes_nodes_clear): stream_bytes_nodes->buffer=%p\n", (void *)stream_bytes_nodes->buffer);
 #endif
     free(stream_bytes_nodes->buffer);
@@ -108,7 +108,7 @@ static void stream_bytes_nodes_new(T_STREAM_BYTES_NODES *stream_bytes_nodes)
         if (stream_bytes_nodes->buffer != NULL)
         {
             stream_bytes_nodes->length = stream_bytes_nodes_length;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "malloc(stream_bytes_nodes_new): stream_bytes_nodes->buffer=%p stream_bytes_nodes->length=%zu\n", (void *)stream_bytes_nodes->buffer, stream_bytes_nodes->length);
 #endif
             break;
@@ -137,7 +137,7 @@ static void stream_bytes_nodes_append(T_STREAM_BYTES_NODES *stream_bytes_nodes)
         {
             stream_bytes_nodes->buffer = new_buffer;
             stream_bytes_nodes->length = new_length;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "realloc(stream_bytes_nodes_append): stream_bytes_nodes->buffer=%p stream_bytes_nodes->length=%zu\n", (void *)stream_bytes_nodes->buffer, stream_bytes_nodes->length);
 #endif
             break;
@@ -208,7 +208,7 @@ void macrocode_start(void)
     first_entry = (T_ENTRY *)malloc(sizeof(T_ENTRY));
     if (first_entry == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "malloc(macrocode_start): first_entry=%p\n", (void *)first_entry);
 #endif
     last_entry = first_entry;
@@ -216,7 +216,7 @@ void macrocode_start(void)
     first_extrn = (T_EXTRN *)malloc(sizeof(T_EXTRN));
     if (first_extrn == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "malloc(macrocode_start): first_extrn=%p\n", (void *)first_extrn);
 #endif
     last_extrn = first_extrn;
@@ -235,7 +235,7 @@ size_t macrocode_where(void)
 // Appends a byte to the image.
 void macrocode_byte(uint8_t byte)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "macrocode_byte: byte=0x%02X\n", byte);
 #endif
     if (stream_bytes.current != stream_bytes.length)
@@ -297,7 +297,7 @@ void macrocode_entry(T_LABEL *label, const char *identifier_extern, uint8_t iden
     entry2 = (T_ENTRY *)malloc(sizeof(T_ENTRY));
     if (entry2 == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "malloc(macrocode_entry): entry2=%p\n", (void *)entry2);
 #endif
     last_entry->next = entry2;
@@ -341,7 +341,7 @@ void macrocode_extrn(T_LABEL *label, const char *identifier_extern, uint8_t iden
     extrn2 = (T_EXTRN *)malloc(sizeof(T_EXTRN));
     if (extrn2 == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "malloc(macrocode_extrn): extrn2=%p\n", (void *)extrn2);
 #endif
     last_extrn->next = extrn2;
@@ -359,7 +359,7 @@ void macrocode_extrn(T_LABEL *label, const char *identifier_extern, uint8_t iden
 // Defines the label (internal, defined) at the current address.
 void macrocode_label(T_LABEL *label)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "macrocode_label: label=%p type=%d mode=%d current_address=%zu\n", (void *)label, label->type, label->mode, current_address);
 #endif
     label->mode |= 0120;
@@ -542,7 +542,7 @@ void macrocode_end(void)
     while (entry != NULL)
     {
         entry2 = entry->next;
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(macrocode_end) entry=%p\n", (void *)entry);
 #endif
         free(entry);
@@ -552,7 +552,7 @@ void macrocode_end(void)
     while (extrn != NULL)
     {
         extrn2 = extrn->next;
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(macrocode_end) extrn=%p\n", (void *)extrn);
 #endif
         free(extrn);

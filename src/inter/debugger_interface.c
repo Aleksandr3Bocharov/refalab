@@ -801,7 +801,7 @@ static void one_step(T_STATUS_TABLE *status_table)
             continue;
         break;
     }
-#if defined mdebug
+#if defined REFALAB_DEBUG
     print_memory_state();
 #endif
     if (e_empty && status_table->state == 2)

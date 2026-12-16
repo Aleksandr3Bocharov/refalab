@@ -346,7 +346,7 @@ int main(int argc, char *argv[])
     printf("\n");
     if (argc < 2)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         const char *compiler_name = "refalabc_dbg";
 #else
         const char *compiler_name = "refalabc";
@@ -464,7 +464,7 @@ int main(int argc, char *argv[])
             }
             else
                 scanner.module_name_length = 0;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "compiler: module %u start, name=%.*s, source size=%zu bytes\n", (unsigned)scanner.module_number, scanner.module_name_length, scanner.module_name, refalab_source_size);
 #endif
             macrocode_start();
@@ -495,7 +495,7 @@ int main(int argc, char *argv[])
         // Dispatch by the keyword: START (a second one is an error), END, ENTRY, EXTERN, EMPTY, SWAP,
         // SPEC, EQU and FUNC. FUNC is followed by a name and a body in braces or ';' (an empty function).
         case KEYS:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             {
                 size_t line, column;
                 get_location(&line, &column, refalab_source_cursor);
@@ -573,7 +573,7 @@ int main(int argc, char *argv[])
                     error130 = true;
                 else
                 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                     fprintf(stderr, "compiler: function %.*s\n", scanner.label_name_length, scanner.label_name);
 #endif
                     blanks_out();
@@ -634,7 +634,7 @@ int main(int argc, char *argv[])
         // End of the module. Without errors the specifiers and the functions are written out
         // and the module image is produced; then everything is released and the result is printed.
         case END_STATEMENT:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "compiler: end of module, errors=%d\n", errors_count);
 #endif
             if (errors_count == 0)
@@ -663,7 +663,7 @@ int main(int argc, char *argv[])
         // End of the program: files are closed, the empty or erroneous .ll file is removed,
         // otherwise it is compiled to an object file by clang.
         case END_OF_SYSIN:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "free(main): refalab_source_buffer=%p\n", (void *)refalab_source_buffer);
 #endif
             free(refalab_source_buffer);
@@ -740,7 +740,7 @@ static void load_refalab_source_to_memory(void)
 {
     if (refalab_source_buffer != NULL)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(load_refalab_source_to_memory): refalab_source_buffer=%p\n", (void *)refalab_source_buffer);
 #endif
         free(refalab_source_buffer);
@@ -759,13 +759,13 @@ static void load_refalab_source_to_memory(void)
     refalab_source_buffer = (char *)malloc(file_size + 1);
     if (refalab_source_buffer == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "malloc(load_refalab_source_to_memory): refalab_source_buffer=%p\n", (void *)refalab_source_buffer);
 #endif
     size_t read_bytes = fread(refalab_source_buffer, 1, file_size, refalab_source);
     if (read_bytes == 0 && ferror(refalab_source))
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(load_refalab_source_to_memory): refalab_source_buffer=%p\n", (void *)refalab_source_buffer);
 #endif
         free(refalab_source_buffer);
@@ -785,7 +785,7 @@ static void load_refalab_source_to_memory(void)
     refalab_source_size = write_index;
     if (refalab_source_size == 0)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(load_refalab_source_to_memory): refalab_source_buffer=%p\n", (void *)refalab_source_buffer);
 #endif
         free(refalab_source_buffer);
@@ -897,7 +897,7 @@ void save_scanner_state(T_SAVE_SCANNER_STATE *state)
         state->big_number_buffer_copy = (uint32_t *)malloc(big_number_count * sizeof(uint32_t));
         if (state->big_number_buffer_copy != NULL)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "malloc(save_scanner_state): big_number_buffer_copy=%p\n", (void *)state->big_number_buffer_copy);
 #endif
             memcpy(state->big_number_buffer_copy, big_number_buffer, big_number_count * sizeof(uint32_t));
@@ -929,7 +929,7 @@ void restore_scanner_state(const T_SAVE_SCANNER_STATE *state)
     {
         if (big_number_digits != NULL)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "free(restore_scanner_state): big_number_digits=%p\n", (void *)big_number_digits);
 #endif
             free(big_number_digits);
@@ -937,7 +937,7 @@ void restore_scanner_state(const T_SAVE_SCANNER_STATE *state)
         }
         if (big_number_buffer != NULL)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "free(restore_scanner_state): big_number_buffer=%p\n", (void *)big_number_buffer);
 #endif
             free(big_number_buffer);
@@ -950,7 +950,7 @@ void restore_scanner_state(const T_SAVE_SCANNER_STATE *state)
         big_number_buffer = (uint32_t *)malloc(big_number_count * sizeof(uint32_t));
         if (big_number_buffer != NULL)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "malloc(restore_scanner_state): big_number_buffer=%p\n", (void *)big_number_buffer);
 #endif
             memcpy(big_number_buffer, state->big_number_buffer_copy, big_number_count * sizeof(uint32_t));
@@ -965,7 +965,7 @@ void restore_scanner_state(const T_SAVE_SCANNER_STATE *state)
         {
             if (big_number_digits != NULL)
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fprintf(stderr, "free(restore_scanner_state): big_number_digits=%p\n", (void *)big_number_digits);
 #endif
                 free(big_number_digits);
@@ -973,7 +973,7 @@ void restore_scanner_state(const T_SAVE_SCANNER_STATE *state)
             }
             if (big_number_buffer != NULL)
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fprintf(stderr, "free(restore_scanner_state): big_number_buffer=%p\n", (void *)big_number_buffer);
 #endif
                 free(big_number_buffer);
@@ -992,7 +992,7 @@ void free_scanner_state(T_SAVE_SCANNER_STATE *state)
 {
     if (state->big_number_buffer_copy != NULL)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(free_scanner_state): big_number_buffer_copy=%p\n", (void *)state->big_number_buffer_copy);
 #endif
         free(state->big_number_buffer_copy);
@@ -1161,7 +1161,7 @@ void scan_sentence_element(void)
             big_number_digits = malloc(big_number_digits_capacity);
             if (big_number_digits == NULL)
                 error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "malloc(scan_sentence_element): big_number_digits=%p\n", (void *)big_number_digits);
 #endif
             size_t buffer_size = 0;
@@ -1174,7 +1174,7 @@ void scan_sentence_element(void)
                     if (new_buffer == NULL)
                         error_no_memory();
                     big_number_digits = new_buffer;
-#if defined mdebug
+#if defined REFALAB_DEBUG
                     fprintf(stderr, "realloc(scan_sentence_element): big_number_digits=%p\n", (void *)big_number_digits);
 #endif
                 }
@@ -1184,7 +1184,7 @@ void scan_sentence_element(void)
             }
             if (buffer_size == 0)
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fprintf(stderr, "free(scan_sentence_element): big_number_digits=%p\n", (void *)big_number_digits);
 #endif
                 free(big_number_digits);
@@ -1196,7 +1196,7 @@ void scan_sentence_element(void)
             big_number_buffer = malloc(big_number_buffer_capacity * sizeof(uint32_t));
             if (big_number_buffer == NULL)
                 error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "malloc(scan_sentence_element): big_number_buffer=%p\n", (void *)big_number_buffer);
 #endif
             big_number_count = 0;
@@ -1215,7 +1215,7 @@ void scan_sentence_element(void)
                 big_number_buffer[big_number_count++] = (uint32_t)remainder;
                 buffer_size = quotient_size;
             }
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "free(scan_sentence_element): big_number_digits=%p\n", (void *)big_number_digits);
 #endif
             free(big_number_digits);
@@ -1236,7 +1236,7 @@ void scan_sentence_element(void)
                 flags.scanner_big_number = true;
             else
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fprintf(stderr, "free(scan_sentence_element): big_number_buffer=%p\n", (void *)big_number_buffer);
 #endif
                 free(big_number_buffer);
@@ -1419,7 +1419,7 @@ void scan_sentence_element(void)
             if (big_number_index == big_number_count)
             {
                 flags.scanner_big_number = false;
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fprintf(stderr, "free(scan_sentence_element): big_number_buffer=%p\n", (void *)big_number_buffer);
 #endif
                 free(big_number_buffer);
@@ -1510,7 +1510,7 @@ void scan_sentence_element(void)
 // in the right part.
 static inline void generate_specifier(uint8_t n)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "generate_specifier: n=0x%02X left_part=%d collecting=%d\n", n, flags.left_part_sentence, specifier_pool_is_collecting());
 #endif
     if (flags.left_part_sentence)
@@ -2268,14 +2268,14 @@ static void func(void)
         if (strcmp(statement_key, "LEFT") == 0)
         {
             compile_sentence(true);
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "func: sentence compiled ($LEFT), errors=%d\n", errors_count);
 #endif
         }
         else if (strcmp(statement_key, "RIGHT") == 0)
         {
             compile_sentence(false);
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "func: sentence compiled ($RIGHT), errors=%d\n", errors_count);
 #endif
         }
@@ -2290,7 +2290,7 @@ static void func(void)
             const char current_char = get_current_char();
             if (current_char == '}')
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fprintf(stderr, "func: end of function\n");
 #endif
                 function_end();
@@ -2305,7 +2305,7 @@ static void func(void)
             else
             {
                 compile_sentence(true);
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fprintf(stderr, "func: sentence compiled, errors=%d\n", errors_count);
 #endif
             }
@@ -2323,7 +2323,7 @@ static void func(void)
 // of the specifier, up to ';'.
 static void specifier(void)
 { // treatement of directives having 'SPEC' type
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "specifier: begin\n");
 #endif
     do
@@ -2332,23 +2332,23 @@ static void specifier(void)
         scanner.label_cursor_number = refalab_source_cursor;
         if (!get_identifier(scanner.label_name, &scanner.label_name_length))
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "specifier: get_identifier FAILED\n");
 #endif
             break;
         }
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "specifier: identifier=%.*s, setting left_part=true\n", scanner.label_name_length, scanner.label_name);
 #endif
         flags.left_part_sentence = true;
         T_LABEL *specifier_label = specifier_definition();
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "specifier: after specifier_definition\n");
 #endif
         specifier_buffer_begin();
         if (compile_specifer(';'))
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "specifier: compile_specifer OK\n");
 #endif
             specifier_pool_add_named(specifier_label);
@@ -2356,7 +2356,7 @@ static void specifier(void)
             return;
         }
         specifier_buffer_abort();
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "specifier: compile_specifer FAILED\n");
 #endif
     } while (false);
@@ -2365,7 +2365,7 @@ static void specifier(void)
     seek_char(';');
     if (get_current_char() == ';')
         next_char();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "specifier: end with error\n");
 #endif
     return;
@@ -2783,7 +2783,7 @@ static void print_conclusion(void)
 // to the listing and to the terminal, and counts the error.
 void processing_error(void)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     {
         size_t line, column;
         get_location(&line, &column, scanner.last_error_cursor);

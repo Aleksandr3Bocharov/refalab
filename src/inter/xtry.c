@@ -64,14 +64,14 @@ static void try_(void)
     new_status_table->step = ++current_status_table->step;
     // No step limit by default.
     new_status_table->stop = MAX_STOP;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     const uint32_t step_stop = new_status_table->stop;
 #endif
     do
     {
         if (status_table_debugger == NULL)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             if (new_status_table->step >= step_stop)
                 new_status_table->step = 0;
             new_status_table->stop = new_status_table->step + 1;
@@ -102,7 +102,7 @@ static void try_(void)
     // The nested computation is over: take the store back and carry over the step count.
     transplantation(current_status_table->store, new_status_table->store, new_status_table->store);
     current_status_table->step = --new_status_table->step;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     if (status_table_debugger == NULL)
         current_status_table->stop = current_status_table->step + 1;
 #endif

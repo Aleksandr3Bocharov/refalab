@@ -286,9 +286,9 @@ static void (*function_c)(void);
 
 static bool specifier_interpretator(const T_LINKCB *linkcb);
 
-#if defined mdebug
+#if defined REFALAB_DEBUG
 
-// ---------- debug trace support (only with -Dmdebug) ----------
+// ---------- debug trace support (only with -DREFALAB_DEBUG) ----------
 // All trace output goes to stderr (as the existing "Switcher" trace did).
 
 #define DBG_MAX_CELLS 48 // max number of cells printed for one expression
@@ -845,7 +845,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
     quasi_k.info.codep = status_table->dot;
     // adress of free memory list head
     T_LINKCB *free_memory_head = refal.free_memory_head;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     const T_DBG_STATE dbg_save = dbg; // refal_run can be called recursively from C-functions
 #endif
     T_INTERPRETATOR_STATES interpretator_state = START;
@@ -856,12 +856,12 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
         // Start of the next step: the leftmost innermost call is taken from the process.
         // A function symbol starts the matching of its code; a reference is a call of a box.
         case START:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fflush(stdout); // keep the order of stdout and stderr output
 #endif
             if (status_table->step >= status_table->stop)
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fprintf(stderr, " Stop: step limit reached (step=%" PRIu32 ", stop=%" PRIu32 ")\n", status_table->step, status_table->stop);
 #endif
                 interpretator_state = DONE;
@@ -870,7 +870,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             right_board_hole = quasi_k.info.codep;
             if (right_board_hole == NULL)
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fputs(" Stop: no more calls in the view field\n", stderr);
 #endif
                 interpretator_state = DONE;
@@ -879,7 +879,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             temp_board_hole = right_board_hole->info.codep;
             left_board_hole = temp_board_hole->next;
             virtual_program_counter = left_board_hole->info.codef;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg_begin_step(status_table, left_board_hole, right_board_hole);
 #endif
             if (left_board_hole->tag != TAGF)
@@ -899,7 +899,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             // increase step number
         // The end of a step: the step counter is increased.
         case ADVSTEP:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg_end_step(status_table);
 #endif
             status_table->step++;
@@ -917,7 +917,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             table_elements[2] = right_board_hole;
             table_elements[3] = left_board_hole;
             current_linkcb_free_memory = (T_LINKCB *)virtual_program_counter;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg_swap("dynamic", current_linkcb_free_memory, left_board_hole, right_board_hole);
 #endif
             interpretator_state = SWAPREF;
@@ -931,7 +931,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             break;
         // End: the recognition is impossible.
         case RCGIMP:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg_recognition_impossible();
 #endif
             status_table->state = 2; // recognition impossible
@@ -939,7 +939,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             break;
         // End: the free memory is exhausted; the interrupted step is repeated after the memory is enlarged.
         case LACK:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, " Lack of free memory: step=%" PRIu32 " operations=%" PRIu32 "\n", status_table->step + 1, dbg.operations);
 #endif
             status_table->state = 3; // end of free memory
@@ -950,7 +950,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
         // Leaves the interpreter: the machine state is restored.
         case EXIT:
             status_table->dot = quasi_k.info.codep;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg_exit(status_table);
 #endif
             // restore refal-block
@@ -961,14 +961,14 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             refal.next_result = save_process->next_result;
             refal.current_status_table = save_process->current_status_table;
             free(save_process);
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg = dbg_save;
 #endif
             return;
         // Selects the state of the next statement of the function code.
         case NEXTOP:
             operation_program_code = *virtual_program_counter;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg_next_operation();
 #endif
             // operation switcher
@@ -1233,13 +1233,13 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
         // A statement did not match: takes the last point from the jump stack and continues from it.
         // When the stack is empty no sentence matches (recognition impossible).
         case FAIL:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg.fails++;
             fprintf(stderr, " Fail at %s", dbg_operation_name(dbg.last_operation));
 #endif
             if (jump_stack_pointer == jump_stack)
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fputs(": no alternatives left\n", stderr);
 #endif
                 interpretator_state = RCGIMP;
@@ -1247,7 +1247,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             }
             jump_stack_pointer--;
             GET_JUMP_STACK(left_board_hole, right_board_hole, number_element, virtual_program_counter);
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, ": backtrack to %s (jump=%td elem=%u)\n", dbg_operation_name(*virtual_program_counter), jump_stack_pointer - jump_stack, (unsigned)number_element);
 #endif
             interpretator_state = NEXTOP;
@@ -2009,7 +2009,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
         case WSPC:
             if (!specifier_interpretator(table_elements[number_element - 1]))
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fputs("   Specifier rejects ", stderr);
                 dbg_cell(table_elements[number_element - 1]);
                 fputc('\n', stderr);
@@ -2032,7 +2032,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
                     temp_board_hole = temp_board_hole->info.codep;
                 if (!specifier_interpretator(temp_board_hole))
                 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                     fputs("   Specifier rejects ", stderr);
                     dbg_cell(temp_board_hole);
                     fputc('\n', stderr);
@@ -2068,7 +2068,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
                 left_board_hole = left_board_hole->info.codep;
             if (!specifier_interpretator(left_board_hole))
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fputs("   Specifier rejects ", stderr);
                 dbg_cell(left_board_hole);
                 fputc('\n', stderr);
@@ -2101,7 +2101,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
                 right_board_hole = right_board_hole->info.codep;
             if (!specifier_interpretator(right_board_hole))
             {
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 fputs("   Specifier rejects ", stderr);
                 dbg_cell(right_board_hole);
                 fputc('\n', stderr);
@@ -2362,7 +2362,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
         // End of the sentence: the planned transplantations are executed, the result replaces the call
         // in the view field and the cells of '<' and '>' go back to the free memory. The step is over.
         case EOS:
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg_begin_replace(free_memory_head, current_linkcb_free_memory);
 #endif
             last_acted_k->info.codep = table_elements[1]->info.codep;
@@ -2375,7 +2375,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             {
                 transplantation_stack_pointer--;
                 GET_TRANSPLANTATION_STACK(current_linkcb_free_memory, temp_linkcb, temp_linkcb_free_memory);
-#if defined mdebug
+#if defined REFALAB_DEBUG
                 dbg_transplant(temp_linkcb, temp_linkcb_free_memory);
 #endif
                 LINK(temp_linkcb->previous, temp_linkcb_free_memory->next);
@@ -2397,7 +2397,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             // DELKD:
             LINK(table_elements[2], next_result);
             LINK(free_memory_head, table_elements[1]);
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg_end_replace();
 #endif
             interpretator_state = ADVSTEP;
@@ -2408,7 +2408,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
         case SWAP:
             virtual_program_counter += NMBL;
             current_linkcb_free_memory = (T_LINKCB *)virtual_program_counter;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             dbg_swap("static", current_linkcb_free_memory, left_board_hole, right_board_hole);
 #endif
             if (current_linkcb_free_memory->previous != NULL)
@@ -2473,7 +2473,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             refal.previous_argument = left_board_hole;
             refal.next_argument = right_board_hole;
             //        call  C - function
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fputs(" C-function: ", stderr);
             dbg_cell(left_board_hole);
             fputs(" argument: ", stderr);
@@ -2481,7 +2481,7 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
             fputc('\n', stderr);
 #endif
             (*function_c)();
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, " C-function returned: upshot=%u", (unsigned)refal.upshot);
             if (refal.upshot == 1)
             {

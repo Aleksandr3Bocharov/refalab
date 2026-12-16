@@ -41,21 +41,21 @@ static void clear_operator_buffer(T_OPERATOR_BUFFER *buf)
 {
     if (buf->bytes != NULL)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(clear_operator_buffer): bytes=%p\n", (void *)buf->bytes);
 #endif
         free(buf->bytes);
     }
     if (buf->labels != NULL)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(clear_operator_buffer): labels=%p\n", (void *)buf->labels);
 #endif
         free(buf->labels);
     }
     if (buf->statements != NULL)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(clear_operator_buffer): statements=%p\n", (void *)buf->statements);
 #endif
         free(buf->statements);
@@ -81,7 +81,7 @@ void function_pool_clear(void)
         T_STORED_FUNCTION *next_func = func->next;
         if (func->func_name != NULL)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "free(function_pool_clear): func_name=%p\n", (void *)func->func_name);
 #endif
             free(func->func_name);
@@ -92,13 +92,13 @@ void function_pool_clear(void)
             T_STORED_SENTENCE *next_sentence = sentence->next;
             clear_operator_buffer(&sentence->left_part);
             clear_operator_buffer(&sentence->right_part);
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "free(function_pool_clear): sentence=%p\n", (void *)sentence);
 #endif
             free(sentence);
             sentence = next_sentence;
         }
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(function_pool_clear): func=%p\n", (void *)func);
 #endif
         free(func);
@@ -127,7 +127,7 @@ T_STORED_FUNCTION *function_pool_begin(T_LABEL *label)
     T_STORED_FUNCTION *func = (T_STORED_FUNCTION *)calloc(1, sizeof(T_STORED_FUNCTION));
     if (func == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "calloc(function_pool_begin): func=%p label=%p\n", (void *)func, (void *)label);
 #endif
     func->func_label = label;
@@ -152,7 +152,7 @@ void function_pool_set_name(T_STORED_FUNCTION *func, const char *name, uint8_t n
 {
     if (func->func_name != NULL)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(function_pool_set_name): func_name=%p\n", (void *)func->func_name);
 #endif
         free(func->func_name);
@@ -173,7 +173,7 @@ void function_pool_set_name(T_STORED_FUNCTION *func, const char *name, uint8_t n
         full_name = (char *)malloc(total_length);
         if (full_name == NULL)
             error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "malloc(function_pool_set_name): full_name=%p length=%zu (full)\n", (void *)full_name, total_length);
 #endif
         memcpy(full_name, scanner.module_name, scanner.module_name_length);
@@ -187,7 +187,7 @@ void function_pool_set_name(T_STORED_FUNCTION *func, const char *name, uint8_t n
         full_name = (char *)malloc(total_length);
         if (full_name == NULL)
             error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "malloc(function_pool_set_name): full_name=%p length=%zu\n", (void *)full_name, total_length);
 #endif
         memcpy(full_name, name, name_length);
@@ -205,7 +205,7 @@ T_STORED_SENTENCE *function_pool_add_sentence(T_STORED_FUNCTION *func, T_LABEL *
     T_STORED_SENTENCE *sentence = (T_STORED_SENTENCE *)calloc(1, sizeof(T_STORED_SENTENCE));
     if (sentence == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "calloc(function_pool_add_sentence): sentence=%p label=%p\n", (void *)sentence, (void *)sentence_label);
 #endif
     sentence->sentence_label = sentence_label;
@@ -262,7 +262,7 @@ static void *ensure_buffer_capacity(void *buffer, size_t *capacity, size_t neede
     void *new_buffer = realloc(buffer, new_capacity * element_size);
     if (new_buffer == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "realloc(%s): buffer=%p capacity=%zu\n", debug_name, new_buffer, new_capacity);
 #endif
     *capacity = new_capacity;
@@ -659,7 +659,7 @@ static void split_into_terms(const T_STORED_SENTENCE *sentence, T_SENTENCE_TERMS
     info->items = (T_TERM *)calloc(count, sizeof(T_TERM));
     if (info->items == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "calloc(split_into_terms): items=%p count=%zu\n", (void *)info->items, count);
 #endif
     size_t index = 0;
@@ -711,7 +711,7 @@ static bool terms_equal(const T_STORED_SENTENCE *a, const T_TERM *term_a, const 
     return true;
 }
 
-#if defined mdebug
+#if defined REFALAB_DEBUG
 // Prints the first statement of a term and, for a group, the statement that closes it (with its operand).
 static void debug_print_term(const T_MERGE_CONTEXT *ctx, size_t sentence_index, size_t p)
 {
@@ -784,7 +784,7 @@ static void write_node(const T_MERGE_CONTEXT *ctx, size_t low, size_t high, size
     // All the sentences have the same term: it is written once, there is nothing to choose between.
     if (run_end(ctx, low, high, p) == high)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "write_node: common term %zu of %zu sentences (level %zu)", p, high - low, level);
         debug_print_term(ctx, low, p);
 #endif
@@ -808,7 +808,7 @@ static void write_node(const T_MERGE_CONTEXT *ctx, size_t low, size_t high, size
             generate_operator_l(n_sjump, ctx->sentences[end - 1]->sentence_label);
         if (end - first >= 2)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "write_node: merged %zu sentences by the term %zu (level %zu)", end - first, p, level);
             debug_print_term(ctx, first, p);
 #endif
@@ -833,7 +833,7 @@ static void write_function_body(const T_STORED_FUNCTION *func)
     ctx.terms = (T_SENTENCE_TERMS *)calloc(count, sizeof(T_SENTENCE_TERMS));
     if (ctx.sentences == NULL || ctx.terms == NULL)
         error_no_memory();
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "calloc(write_function_body): sentences=%p terms=%p count=%zu\n", (void *)ctx.sentences, (void *)ctx.terms, count);
 #endif
     size_t max_depth = 0;
@@ -851,7 +851,7 @@ static void write_function_body(const T_STORED_FUNCTION *func)
     ctx.max_levels = (max_depth + 1 >= JUMP_STACK_SIZE) ? 1 : JUMP_STACK_SIZE - 1 - max_depth;
     if (ctx.max_levels > MAX_MERGE_LEVELS)
         ctx.max_levels = MAX_MERGE_LEVELS;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "write_function_body: sentences=%zu max_depth=%zu max_levels=%zu\n", count, max_depth, ctx.max_levels);
 #endif
     write_node(&ctx, 0, index, 0, 0);
@@ -859,13 +859,13 @@ static void write_function_body(const T_STORED_FUNCTION *func)
     {
         if (ctx.terms[i].items != NULL)
         {
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "free(write_function_body): items=%p\n", (void *)ctx.terms[i].items);
 #endif
             free(ctx.terms[i].items);
         }
     }
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "free(write_function_body): sentences=%p terms=%p\n", (void *)ctx.sentences, (void *)ctx.terms);
 #endif
     free(ctx.terms);
@@ -880,17 +880,17 @@ static void write_function_body(const T_STORED_FUNCTION *func)
 // of the whole function, which needs no statement: it is the failure with the empty jump stack.
 void function_pool_finalize(void)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "function_pool_finalize: begin, head=%p tail=%p\n", (void *)function_pool_head, (void *)function_pool_tail);
 #endif
     compile_output_set_mode(OUTPUT_MACROCODE, NULL);
     T_STORED_FUNCTION *func = function_pool_head;
-#if defined mdebug
+#if defined REFALAB_DEBUG
     int func_count = 0;
 #endif
     while (func != NULL)
     {
-#if defined mdebug
+#if defined REFALAB_DEBUG
         func_count++;
         fprintf(stderr, "  function %d: func=%p label=%p sentences=%zu\n", func_count, (void *)func, (void *)func->func_label, func->sentence_count);
 #endif
@@ -899,7 +899,7 @@ void function_pool_finalize(void)
         write_function_body(func);
         func = func->next;
     }
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "function_pool_finalize: end, %d functions processed\n", func_count);
 #endif
     return;

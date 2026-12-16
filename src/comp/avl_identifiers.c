@@ -41,7 +41,7 @@ T_LABEL *resolve_label_alias(T_LABEL *label)
 static T_LABEL *new_label(const char *identifier, uint8_t identifier_length, size_t identifier_cursor_number)
 {
     T_LABEL *label = (T_LABEL *)calloc(1, sizeof(T_LABEL));
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "calloc(clu): label=%p identifier_length=%" PRIu8 " type=%" PRIo8 "\n", (void *)label, label->identifier_length, label->type);
 #endif
     if (label == NULL)
@@ -108,7 +108,7 @@ T_LABEL *lookup_label(const char *identifier, uint8_t identifier_length, size_t 
                         else
                         { // create new item
                             T_USAGE_LIST *new_usage_list = (T_USAGE_LIST *)calloc(1, sizeof(T_USAGE_LIST));
-#if defined mdebug
+#if defined REFALAB_DEBUG
                             fprintf(stderr, "calloc(clu): new_usage_list=%p\n", (void *)new_usage_list);
 #endif
                             if (new_usage_list == NULL)
@@ -295,14 +295,14 @@ static void kill_tree(T_LABEL *label)
         while (usage_list != NULL)
         {
             T_USAGE_LIST *temp_usage_list = usage_list->next;
-#if defined mdebug
+#if defined REFALAB_DEBUG
             fprintf(stderr, "free(kill_tree): usage_list=%p\n", (void *)usage_list);
 #endif
             free(usage_list);
             usage_list = temp_usage_list;
         }
         child_traverse_label = traverse_label->right_label;
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(kill_tree): traverse_label=%p\n", (void *)traverse_label);
 #endif
         free(traverse_label);

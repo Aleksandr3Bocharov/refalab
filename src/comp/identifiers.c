@@ -51,7 +51,7 @@ static T_INFO_LABEL *allocate_info_label(void)
     if (number_info_label == 15)
     {
         T_ARRAY_INFO_LABELS *new_array_info_labels = calloc(1, sizeof(T_ARRAY_INFO_LABELS));
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "calloc(cs): new_array_info_labels=%p\n", (void *)new_array_info_labels);
 #endif
         if (new_array_info_labels == NULL)
@@ -82,7 +82,7 @@ T_INFO_LABEL *generate_info_label(void)
 // to the left part of a new sentence, which is kept in memory for optimization.
 void function_definition(void)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     if (scanner.label_name_length != 0)
         fprintf(stderr, "function_definition: new function %.*s\n", scanner.label_name_length, scanner.label_name);
     else
@@ -126,7 +126,7 @@ void function_definition(void)
 // Ends the function: forgets its last sentence label and returns the output to the macrocode text.
 void function_end(void)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "function_end: next_sentence=%p\n", (void *)next_sentence);
 #endif
     next_sentence = NULL;
@@ -137,7 +137,7 @@ void function_end(void)
 // $EMPTY: defines a function that consists of the FAIL statement only.
 void set_empty(const char *identifier, uint8_t identifier_length, size_t identifier_cursor_number)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "set_empty: %.*s\n", identifier_length, identifier);
 #endif
     T_LABEL *label = lookup_label(identifier, identifier_length, identifier_cursor_number);
@@ -161,7 +161,7 @@ void set_empty(const char *identifier, uint8_t identifier_length, size_t identif
 // 8 bytes, and the box body is filled with zeros.
 void set_swap(const char *identifier, uint8_t identifier_length, size_t identifier_cursor_number)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "set_swap: %.*s\n", identifier_length, identifier);
 #endif
     T_LABEL *label = lookup_label(identifier, identifier_length, identifier_cursor_number);
@@ -200,7 +200,7 @@ void set_swap(const char *identifier, uint8_t identifier_length, size_t identifi
 // $ENTRY: the label becomes visible to other modules under the external name.
 void set_entry(const char *identifier, uint8_t identifier_length, size_t identifier_cursor_number, const char *identifier_extern, uint8_t identifier_extern_length, size_t identifier_extern_cursor_number)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "set_entry: %.*s external name=%.*s\n", identifier_length, identifier, identifier_extern_length, identifier_extern);
 #endif
     T_LABEL *label = lookup_label(identifier, identifier_length, identifier_cursor_number);
@@ -213,7 +213,7 @@ void set_extrn(const char *identifier, uint8_t identifier_length, size_t identif
 // identifier internal name
 // identifier_extern external name
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "set_extrn: %.*s external name=%.*s\n", identifier_length, identifier, identifier_extern_length, identifier_extern);
 #endif
     T_LABEL *label = lookup_label(identifier, identifier_length, identifier_cursor_number);
@@ -273,7 +273,7 @@ T_LABEL *specifier_definition(void)
 // $EQU: makes one label an alias of the other. Error 501 when both are defined already.
 void set_equ(const char *identifier1, uint8_t identifier1_length, size_t identifier1_cursor_number, const char *identifier2, uint8_t identifier2_length, size_t identifier2_cursor_number)
 {
-#if defined mdebug
+#if defined REFALAB_DEBUG
     fprintf(stderr, "set_equ: %.*s = %.*s\n", identifier1_length, identifier1, identifier2_length, identifier2);
 #endif
     T_LABEL *label1 = lookup_label(identifier1, identifier1_length, identifier1_cursor_number);
@@ -375,7 +375,7 @@ void module_terminate(void)
     while (array_info_labels != NULL)
     {
         T_ARRAY_INFO_LABELS *temp_array_info_labels = array_info_labels->next;
-#if defined mdebug
+#if defined REFALAB_DEBUG
         fprintf(stderr, "free(module_terminate): array_info_labels=%p\n", (void *)array_info_labels);
 #endif
         free(array_info_labels);
