@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-17
+// 2026-12-15
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file refalab.h  ----------
@@ -54,11 +54,8 @@
 
 #define MAX_STOP INT32_MAX
 
-// The platform is chosen by the directive REFALAB_POSIX or REFALAB_APPLE; with neither of them it is Windows.
-// The directives are independent and must not be defined together.
-#if defined REFALAB_POSIX && defined REFALAB_APPLE
-#error "REFALAB_POSIX and REFALAB_APPLE cannot be defined together"
-#endif
+// The platform is chosen by build_refalab.c with the directive REFALAB_POSIX or REFALAB_APPLE; with neither of them it
+// is Windows. build_refalab.c does not accept both directives together.
 #if defined REFALAB_POSIX
 #define MAX_PATHFILENAME 4096
 #elif defined REFALAB_APPLE

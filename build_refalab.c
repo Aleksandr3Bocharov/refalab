@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-03
+// 2026-12-15
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -540,10 +540,9 @@ static void build_dll(const variant_t *v)
         strncat(link, obj, sizeof link - strlen(link) - 1);
     }
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
-    // the threads library (winpthread) is linked into the DLL, so it needs no other DLL of MinGW
+    // On MinGW clock_gettime is in the threads library (winpthread); it is linked into the DLL statically, so the DLL needs
+    // no other DLL of MinGW. On POSIX and Apple clock_gettime is in the C library, no other library is needed.
     strncat(link, " -Wl,-Bstatic -pthread", sizeof link - strlen(link) - 1);
-#else
-    strncat(link, " -pthread -lm", sizeof link - strlen(link) - 1);
 #endif
     if (rebuilt || stale(dll, newest_obj) || stale(implib, newest_obj))
         run(link);

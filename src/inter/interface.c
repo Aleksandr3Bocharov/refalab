@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-17
+// 2026-12-15
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file interface.c  ----------
@@ -17,6 +17,7 @@
 #include <ctype.h>
 #include <string.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <errno.h>
