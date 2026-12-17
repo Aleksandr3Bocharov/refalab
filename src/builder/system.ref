@@ -169,9 +169,22 @@ $FUNC Setup2
 // installation (in the directory of the sources the libraries are in the folders of the targets).
 $FUNC NotInstalled
 {
-    True e.L = <Fail 'the debug mode is not installed: run build_refalab install all'>;
+    True e.L = <Fail 'the debug mode is not installed: run ' <Builder> ' install all'>;
     False e.L =
-        <Fail 'refalabb works only from an installed RefalAB (run build_refalab install), there is no library in ' e.L>;
+        <Fail 'refalabb works only from an installed RefalAB (run ' <Builder> ' install), there is no library in ' e.L>;
+}
+
+// The name of the program that builds and installs RefalAB on this platform.
+$FUNC Builder
+{
+    = <Builder1 <Platform>>;
+}
+
+$FUNC Builder1
+{
+    Windows = 'build_refalab_windows';
+    POSIX = 'build_refalab_posix';
+    APPLE = 'build_refalab_apple';
 }
 
 $FUNC Setup3
@@ -202,7 +215,7 @@ $FUNC CheckDll
 $FUNC CheckDll1
 {
     True e.F = ;
-    False e.F = <Fail 'the dynamic library of the mode is not built: ' e.F '; install it with build_refalab install'>;
+    False e.F = <Fail 'the dynamic library of the mode is not built: ' e.F '; install it with ' <Builder> ' install'>;
 }
 
 $END.
