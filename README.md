@@ -56,12 +56,13 @@ cd refalab
 # 2. Соберите компилятор и интерпретатор (Linux)
 clang -DREFALAB_POSIX build_refalab.c -o build_refalab
 ./build_refalab
+sudo ./build_refalab install
 
 # 3. Скомпилируйте и запустите пример
-./bin/refalabb tests/hello --run
+refalabb tests/hello --run
 
 # 4. То же, но с динамической библиотекой РефалАБ вместо статической
-./bin/refalabb tests/hello --dll --run
+refalabb tests/hello --dll --run
 ```
 
 Результат:
@@ -78,13 +79,13 @@ Hello World!
 > **macOS:** `clang -DREFALAB_APPLE build_refalab.c -o build_refalab` и `./build_refalab`; пример запускается так же,
 > как в Linux.
 >
-> **Windows:** `clang build_refalab.c -o build_refalab.exe` и `build_refalab`;
-> запуск примера выглядит так: `bin\refalabb tests\hello --run`.
+> **Windows:** `clang build_refalab.c -o build_refalab.exe`, `build_refalab`
+> и `build_refalab install` (без `sudo`); пример запускается так: `refalabb tests\hello --run`.
 
 > [!NOTE]
 > Программа с `--dll` при запуске должна найти динамическую библиотеку. В Linux и macOS `refalabb` записывает в программу
 > путь поиска: сначала папка самой программы, затем `lib` РефалАБ-системы. В Windows `refalabdll.dll` ищется сначала в папке
-> программы, затем в `PATH`: папка `bin` РефалАБ-системы должна быть в `PATH` (программа сборки предлагает ее добавить)
+> программы, затем в `PATH`: папка `bin` РефалАБ-системы должна быть в `PATH` (`build_refalab install` предлагает ее добавить)
 > или `refalabdll.dll` должна лежать рядом с программой.
 
 Исходный текст примера (`tests/hello/src/hello.ref`):
@@ -117,14 +118,16 @@ $END.
 | :--- | :--- |
 | `build_refalab` | собирает обычный режим |
 | `build_refalab all` | обычный режим и режим отладки |
-| `build_refalab rebuild` (или `rebuild all`) | собирает заново, выполняя все шаги |
-| `build_refalab clean` | удаляет `build`, `bin`, `lib`, `include` и убирает `bin` из `PATH` |
+| `build_refalab rebuild` (или `rebuild all`) | удаляет построенное в обоих режимах и собирает заново |
+| `build_refalab install` (или `install all`) | устанавливает обычный режим (или оба) |
+| `build_refalab uninstall` | удаляет установку |
+| `build_refalab clean` | удаляет `build`, `bin`, `lib`, `include` |
 | `build_refalab help` (или `-h`, `--help`) | краткая справка |
 
-При повторном запуске пересобирается только то, что устарело. После успешной сборки программа
-предлагает добавить папку `bin` в `PATH`.
+При повторном запуске пересобирается только то, что устарело. Установка выполняется в `/opt/refalab`
+(ссылки в `/usr/local/bin`, нужен `sudo`), в Windows - в `%LOCALAPPDATA%\Programs\RefalAB`.
 
-**Результат сборки**
+**Результат установки** (после сборки эти файлы лежат в подпапках платформы: `bin/<платформа>` и т. д.)
 
 | Что | Где |
 | :--- | :--- |
@@ -152,7 +155,7 @@ hello/
 | :--- | :--- |
 | `refalabb build [папка]` | компиляция и компоновка (по умолчанию) |
 | `refalabb compile [папка]` | только компиляция устаревших модулей |
-| `refalabb rebuild [папка]` | компиляция всех модулей заново и компоновка |
+| `refalabb rebuild [папка]` | удаление построенного в текущем режиме, компиляция всех модулей заново и компоновка |
 | `refalabb clean [папка]` | удаление `build` и `bin` программы |
 | `-r`, `--run [аргументы]` | запуск программы после сборки; всё после опции — аргументы программы |
 | `-g`, `--debugger [аргументы]` | сборка и запуск под отладчиком; всё после опции — аргументы программы |
@@ -167,11 +170,11 @@ hello/
 **Проверка сборки.** Запустите тесты `hello`, `fact`, `test0`…`test5` из папки [tests](tests):
 
 ```sh
-./bin/refalabb tests/test0 --run
+refalabb tests/test0 --run
 ```
 
 > [!NOTE]
-> В Windows: `bin\refalabb tests\test0 --run`.
+> В Windows: `refalabb tests\test0 --run`.
 
 > [!TIP]
 > Завершающие сообщения `Recognition impossible` в `test1`, `test4` и `test5` — штатные: в этих тестах проверяется неотождествление. Для `fact` нужно вводить целые числа; `0` или пустая строка — выход.

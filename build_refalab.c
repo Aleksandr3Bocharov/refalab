@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-16
+// 2026-12-17
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -18,9 +18,12 @@
 // Usage:
 //     build_refalab              - build the release variant
 //     build_refalab all          - build the release and the debug variants (-DREFALAB_DEBUG)
-//     build_refalab rebuild      - build the release variant, doing every step again
-//     build_refalab rebuild all  - build both variants, doing every step again
-//     build_refalab clean        - remove build/, bin/, lib/ and include/ and remove bin/ from PATH
+//     build_refalab rebuild      - remove all that was built, then build the release variant
+//     build_refalab rebuild all  - remove all that was built, then build both variants
+//     build_refalab install      - install the release variant that has been built (nothing is built)
+//     build_refalab install all  - install both variants
+//     build_refalab uninstall    - remove the installation
+//     build_refalab clean        - remove build/, bin/, lib/ and include/
 //     build_refalab help       - print this usage (also: -h, --help)
 // After a successful build it offers to add the directory bin to the PATH of
 // the user; "clean" removes it from PATH without asking.
@@ -46,8 +49,8 @@
 // The files with the suffix _dbg belong to the debug variant: "all" builds them.
 // The intermediate files are in build/<variant>/<target>/, <target> is the target of clang (for example
 // x86_64-pc-linux-gnu or i686-w64-windows-gnu), so the builds for different targets do not overwrite each other.
-// bin/, lib/ and include/ are common: after a change of the target they are linked again from the files of the
-// target, which are compiled again only if they are out of date.
+// bin/, lib/ and include/ also have a folder for every target. The builder refalabb works only from an installation,
+// where there are no folders of the targets (see the installation below).
 // Like the interpreter modules (see xfileio.c), it uses <dirent.h> and mkdir,
 // which clang provides on both platforms. Files and directories are handled
 // by C code, not by shell commands (mkdir -p, cp, rm do not exist in cmd.exe).
@@ -373,9 +376,6 @@ static void build_path(char *path, size_t size, const variant_t *v, const char *
     snprintf(path, size, "build/%s/%s/%s", v->name, target_dir, sub);
 }
 
-// The command rebuild: every step is done again
-static int force = 0;
-
 // The number of the steps done by this run
 static int done_steps = 0;
 
@@ -506,7 +506,7 @@ static void make_stamp(char *stamp, size_t size)
 static int stale(void)
 {
     uint64_t out = mtime(step.output), newest = 0;
-    if (force || out == 0 || (step.output2[0] != '\0' && mtime(step.output2) == 0))
+    if (out == 0 || (step.output2[0] != '\0' && mtime(step.output2) == 0))
         return 1;
     for (int i = 0; i < step.ninputs; i++)
     {
@@ -586,15 +586,18 @@ static void compile_c(const variant_t *v, const char *flags, const char *src, co
 // recompiled when nothing has changed in it
 static void build_include(void)
 {
-    const char *from = "src/include/refalab.h", *to = "include/refalab.h";
+    const char *from = "src/include/refalab.h";
+    char to[256], dir[192];
+    snprintf(to, sizeof to, "include/%s/refalab.h", target_dir);
     size_t fn = 0, tn = 0;
     char *f = read_file(from, &fn), *t = read_file(to, &tn);
     if (f == NULL)
         fail("cannot open the file (run it from the root of RefalAB)", from);
-    if (force || t == NULL || fn != tn || memcmp(f, t, fn) != 0)
+    if (t == NULL || fn != tn || memcmp(f, t, fn) != 0)
     {
         printf("=== Copying the header for developers ===\n");
-        make_dir("include");
+        snprintf(dir, sizeof dir, "include/%s", target_dir);
+        make_dir(dir);
         copy_file(from, to);
         printf("%s -> %s\n", from, to);
         done_steps++;
@@ -607,19 +610,43 @@ static void build_include(void)
 static char compiler_objs[MAX_FILES][512];
 static int ncompiler = 0;
 
+// The command rebuild: remove all that was built for the target of clang in both variants, so that nothing old is
+// left (for example the debug variant of an earlier "all"). The files of the other targets stay.
+static void remove_artifacts(void)
+{
+    static const char *const out[] = {"bin", "lib", "include"};
+    char path[512];
+    printf("=== Removing the old build artifacts ===\n");
+    for (int i = 0; i < 2; i++)
+    {
+        build_path(path, sizeof path, &variants[i], "");
+        path[strlen(path) - 1] = '\0'; // drop the last '/'
+        remove_tree(path);
+        snprintf(path, sizeof path, "build/%s", variants[i].name);
+        (void)RMDIR(path); // only if it is empty
+    }
+    for (int i = 0; i < 3; i++)
+    {
+        snprintf(path, sizeof path, "%s/%s", out[i], target_dir);
+        remove_tree(path);
+        (void)RMDIR(out[i]);
+    }
+}
+
 // Build the C compiler of RefalAB: bin/refalabc[_dbg]
 static void build_comp(const variant_t *v)
 {
     char *names[MAX_FILES];
-    char objdir[128], obj[512], src[512], exe[128], link[CMD_SIZE];
+    char objdir[128], obj[512], src[512], exe[256], link[CMD_SIZE];
     static char objs[MAX_FILES][512];
     int n = list_files("src/comp", ".c", names);
 
     printf("=== Building compiler (%s) ===\n", v->name);
     build_path(objdir, sizeof objdir, v, "comp");
     make_dir(objdir);
-    make_dir("bin");
-    snprintf(exe, sizeof exe, "bin/refalabc%s" EXE, v->suffix);
+    snprintf(exe, sizeof exe, "bin/%s", target_dir);
+    make_dir(exe);
+    snprintf(exe, sizeof exe, "bin/%s/refalabc%s" EXE, target_dir, v->suffix);
     snprintf(link, sizeof link, "clang %s-o %s", PLATFORM_LFLAGS, exe);
     for (int i = 0; i < n; i++)
     {
@@ -661,7 +688,8 @@ static void compile_ref(const variant_t *v, const char *dir, const char *name, c
     build_path(tmpdir, sizeof tmpdir, v, "tmp");
     snprintf(tmp, sizeof tmp, "%s/%s.ref", tmpdir, name);
     snprintf(log, sizeof log, "%s/%s.log", tmpdir, name);
-    snprintf(cmd, sizeof cmd, "bin/refalabc" EXE " %s/%s -l,\"-o %s %s\" > %s", tmpdir, name, obj, v->llflags, log);
+    snprintf(cmd, sizeof cmd, "bin/%s/refalabc" EXE " %s/%s -l,\"-o %s %s\" > %s", target_dir, tmpdir, name, obj,
+             v->llflags, log);
     new_step(v, obj, cmd);
     snprintf(step.source, sizeof step.source, "%s", src);
     add_input(src);
@@ -681,7 +709,7 @@ static void compile_ref(const variant_t *v, const char *dir, const char *name, c
 static void build_inter(const variant_t *v)
 {
     char *cnames[MAX_FILES], *rnames[MAX_FILES];
-    char objdir[128], obj[512], src[512], lib[128], ar[CMD_SIZE];
+    char objdir[128], obj[512], src[512], lib[256], ar[CMD_SIZE];
     static char objs[MAX_INPUTS][512];
     int no = 0; // the number of the objects of the library
     int nc = list_files("src/inter", ".c", cnames);
@@ -692,8 +720,9 @@ static void build_inter(const variant_t *v)
     make_dir(objdir);
     build_path(src, sizeof src, v, "tmp"); // the temporary copies of the .ref modules
     make_dir(src);
-    make_dir("lib/obj");
-    snprintf(lib, sizeof lib, "lib/librefalab%s.a", v->suffix);
+    snprintf(lib, sizeof lib, "lib/%s/obj", target_dir);
+    make_dir(lib);
+    snprintf(lib, sizeof lib, "lib/%s/librefalab%s.a", target_dir, v->suffix);
     snprintf(ar, sizeof ar, "ar rcs %s", lib);
 
     // C modules: the initiator and the debugger go to lib/obj, the rest to the library
@@ -703,7 +732,7 @@ static void build_inter(const variant_t *v)
         cnames[i][strlen(cnames[i]) - 2] = '\0';
         snprintf(src, sizeof src, "src/inter/%s.c", cnames[i]);
         if (standalone)
-            snprintf(obj, sizeof obj, "lib/obj/refalab_%s%s.o", cnames[i], v->suffix);
+            snprintf(obj, sizeof obj, "lib/%s/obj/refalab_%s%s.o", target_dir, cnames[i], v->suffix);
         else
             snprintf(obj, sizeof obj, "%s/%s.o", objdir, cnames[i]);
         compile_c(v, "", src, obj);
@@ -743,13 +772,13 @@ static void build_inter(const variant_t *v)
 static void dll_names(const variant_t *v, char *dll, char *implib, size_t size)
 {
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
-    snprintf(dll, size, "bin/refalabdll%s.dll", v->suffix);
-    snprintf(implib, size, "lib/librefalabdll%s.a", v->suffix);
+    snprintf(dll, size, "bin/%s/refalabdll%s.dll", target_dir, v->suffix);
+    snprintf(implib, size, "lib/%s/librefalabdll%s.a", target_dir, v->suffix);
 #elif defined(REFALAB_APPLE)
-    snprintf(dll, size, "lib/librefalabdll%s.dylib", v->suffix);
+    snprintf(dll, size, "lib/%s/librefalabdll%s.dylib", target_dir, v->suffix);
     snprintf(implib, size, "%s", dll); // there is no import library on POSIX and Apple
 #else
-    snprintf(dll, size, "lib/librefalabdll%s.so", v->suffix);
+    snprintf(dll, size, "lib/%s/librefalabdll%s.so", target_dir, v->suffix);
     snprintf(implib, size, "%s", dll);
 #endif
 }
@@ -764,7 +793,7 @@ static void dll_names(const variant_t *v, char *dll, char *implib, size_t size)
 static void build_dll(const variant_t *v)
 {
     char *cnames[MAX_FILES], *rnames[MAX_FILES];
-    char link[CMD_SIZE], obj[512], dll[128], implib[128], interdir[256];
+    char link[CMD_SIZE], obj[512], dll[256], implib[256], interdir[256];
     static char objs[MAX_INPUTS][512];
     int no = 0; // the number of the objects of the library
     int nc = list_files("src/inter", ".c", cnames);
@@ -849,7 +878,7 @@ static void build_dll(const variant_t *v)
 static void build_builder(const variant_t *v)
 {
     char *rnames[MAX_FILES];
-    char objdir[128], obj[512], src[512], exe[128], init[128], lib[128], link[CMD_SIZE], tail[512];
+    char objdir[128], obj[512], src[512], exe[256], init[256], lib[256], link[CMD_SIZE], tail[512];
     static char objs[MAX_FILES][512];
     int nr = list_files("src/builder", ".ref", rnames);
 
@@ -858,10 +887,11 @@ static void build_builder(const variant_t *v)
     make_dir(objdir);
     build_path(src, sizeof src, v, "tmp"); // the temporary copies of the .ref modules
     make_dir(src);
-    make_dir("bin");
-    snprintf(exe, sizeof exe, "bin/refalabb%s" EXE, v->suffix);
-    snprintf(init, sizeof init, "lib/obj/refalab_initiator%s.o", v->suffix);
-    snprintf(lib, sizeof lib, "lib/librefalab%s.a", v->suffix);
+    snprintf(exe, sizeof exe, "bin/%s", target_dir);
+    make_dir(exe);
+    snprintf(exe, sizeof exe, "bin/%s/refalabb%s" EXE, target_dir, v->suffix);
+    snprintf(init, sizeof init, "lib/%s/obj/refalab_initiator%s.o", target_dir, v->suffix);
+    snprintf(lib, sizeof lib, "lib/%s/librefalab%s.a", target_dir, v->suffix);
     snprintf(link, sizeof link, "clang %s-o %s", PLATFORM_LFLAGS, exe);
     for (int i = 0; i < nr; i++)
     {
@@ -872,7 +902,7 @@ static void build_builder(const variant_t *v)
         strncat(link, " ", sizeof link - strlen(link) - 1);
         strncat(link, obj, sizeof link - strlen(link) - 1);
     }
-    snprintf(tail, sizeof tail, " %s -Llib -lrefalab%s", init, v->suffix);
+    snprintf(tail, sizeof tail, " %s -Llib/%s -lrefalab%s", init, target_dir, v->suffix);
     strncat(link, tail, sizeof link - strlen(link) - 1);
     new_step(v, exe, link);
     for (int i = 0; i < nr; i++)
@@ -883,8 +913,10 @@ static void build_builder(const variant_t *v)
     free_names(rnames, nr);
 }
 
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+
 //////////////////////////////////////////////////////////////////////////////
-// The user PATH
+// The user PATH (Windows)
 //////////////////////////////////////////////////////////////////////////////
 
 enum
@@ -894,25 +926,9 @@ enum
     PATH_REMOVE // remove the directory from PATH
 };
 
-// The absolute path of the directory bin
-static void bin_dir(char *dir, size_t size)
-{
-    char cwd[512];
-    if (GETCWD(cwd, sizeof cwd) == NULL)
-        fail("cannot get the current directory", ".");
-    snprintf(dir, size, "%s/bin", cwd);
-#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
-    for (char *p = dir; *p != '\0'; p++)
-        if (*p == '/')
-            *p = '\\';
-#endif
-}
-
-#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
-
 // Windows: the user variable Path in the registry (HKCU\Environment). The directory that was added
 // to Path is remembered in HKCU\Software\RefalAB, the value BinDir: it is what lets the old directory
-// (the project was moved) be found and removed. The type of Path (REG_SZ or REG_EXPAND_SZ) is kept.
+// (installed elsewhere before) be found and removed. The type of Path (REG_SZ or REG_EXPAND_SZ) is kept.
 
 #define APP_KEY "Software\\RefalAB"
 
@@ -1028,7 +1044,7 @@ static int user_path(const char *dir, int op)
     }
     else
     {
-        // 1. Drop the remembered directory (it may be the old place of the project)
+        // 1. Drop the remembered directory (it may be the place of an earlier installation)
         path_rewrite(old, saved, work);
         if (op == PATH_REMOVE)
         {
@@ -1079,214 +1095,102 @@ static int user_path(const char *dir, int op)
     return result;
 }
 
-#else
-
-#define MARK_BEGIN "# >>> refalab >>>"
-#define MARK_END "# <<< refalab <<<"
-
-// The names of the startup files where a block could have been written
-static const char *const rc_files[] = {".profile", ".bashrc", ".bash_profile", ".zshrc"};
-
-// Read a whole text file into a new string; NULL if there is no such file
-static char *read_text(const char *path)
-{
-    FILE *f = fopen(path, "rb");
-    if (f == NULL)
-        return NULL;
-    size_t cap = 4096, len = 0, n;
-    char *text = malloc(cap);
-    if (text == NULL)
-        fail("out of memory", path);
-    while ((n = fread(text + len, 1, cap - len - 1, f)) > 0)
-    {
-        len += n;
-        if (len + 1 >= cap)
-        {
-            cap *= 2;
-            text = realloc(text, cap);
-            if (text == NULL)
-                fail("out of memory", path);
-        }
-    }
-    text[len] = '\0';
-    fclose(f);
-    return text;
-}
-
-// Quote dir for sh: 'dir', a single quote inside is written as '\''
-static void sh_quote(const char *dir, char *quoted, size_t size)
-{
-    size_t n = 0;
-    quoted[n++] = '\'';
-    for (; *dir != '\0' && n + 5 < size; dir++)
-    {
-        if (*dir == '\'')
-        {
-            memcpy(quoted + n, "'\\''", 4);
-            n += 4;
-        }
-        else
-            quoted[n++] = *dir;
-    }
-    quoted[n++] = '\'';
-    quoted[n] = '\0';
-}
-
-// What was found in a startup file
-typedef struct
-{
-    int blocks; // the number of the RefalAB blocks
-    int found;  // 1 if a block contains the directory quoted
-    int broken; // 1 if a block has no end line (or a block begins inside a block)
-} rc_info_t;
-
-// Look through the RefalAB blocks of a startup file. If rewrite is not 0 the blocks are removed from it.
-// A damaged file (see broken) is never changed: the lines after the begin line of a block without
-// the end line may be the lines of the user.
-static rc_info_t rc_scan(const char *path, const char *quoted, int rewrite)
-{
-    rc_info_t info = {0, 0, 0};
-    char *text = read_text(path);
-    if (text == NULL)
-        return info;
-    char *out = malloc(strlen(text) + 1);
-    size_t on = 0;
-    int in_block = 0;
-    if (out == NULL)
-        fail("out of memory", path);
-    for (char *line = text; *line != '\0';)
-    {
-        char *eol = strchr(line, '\n');
-        size_t ll = eol != NULL ? (size_t)(eol - line) + 1 : strlen(line);
-        char saved = line[ll];
-        line[ll] = '\0';
-        if (strncmp(line, MARK_BEGIN, strlen(MARK_BEGIN)) == 0)
-        {
-            if (in_block)
-                info.broken = 1; // the previous block has no end line
-            in_block = 1;
-            info.blocks++;
-        }
-        if (in_block)
-        {
-            if (strstr(line, quoted) != NULL)
-                info.found = 1;
-            if (strncmp(line, MARK_END, strlen(MARK_END)) == 0)
-                in_block = 0;
-        }
-        else
-        {
-            memcpy(out + on, line, ll);
-            on += ll;
-        }
-        line[ll] = saved;
-        line += ll;
-    }
-    if (in_block)
-        info.broken = 1; // the end of the file inside a block
-    if (info.broken)
-        fprintf(stderr, "build: the RefalAB block in %s has no end line \"%s\": the file is not changed\n", path,
-                MARK_END);
-    else if (rewrite && info.blocks > 0)
-    {
-        FILE *f = fopen(path, "wb");
-        if (f == NULL)
-            fprintf(stderr, "build: cannot write %s\n", path);
-        else
-        {
-            fwrite(out, 1, on, f);
-            fclose(f);
-        }
-    }
-    free(text);
-    free(out);
-    return info;
-}
-
-// POSIX and Apple: a block in the startup file of the shell of the user.
-// PATH_CHECK:  returns 1 if there is exactly one block of RefalAB and it is for dir.
-// PATH_ADD:    removes all the blocks of RefalAB from all the files and adds one for dir.
-// PATH_REMOVE: removes all the blocks of RefalAB (of any directory) from all the files;
-//              returns 1 if there was any.
-// If a startup file is damaged (a block has no end line) nothing is changed and PATH_ADD and
-// PATH_REMOVE return -1.
-static int user_path(const char *dir, int op)
-{
-    char quoted[1100], path[1100];
-    int blocks = 0, found = 0, broken = 0;
-    const char *home = getenv("HOME");
-    if (home == NULL)
-    {
-        fprintf(stderr, "build: HOME is not set, the startup files of the shell cannot be found\n");
-        return 0;
-    }
-    sh_quote(dir, quoted, sizeof quoted);
-    // The first pass changes nothing: it only looks for the damaged files
-    for (size_t i = 0; i < sizeof rc_files / sizeof rc_files[0]; i++)
-    {
-        snprintf(path, sizeof path, "%s/%s", home, rc_files[i]);
-        rc_info_t info = rc_scan(path, quoted, 0);
-        blocks += info.blocks;
-        found |= info.found;
-        broken |= info.broken;
-    }
-    int present = op == PATH_CHECK ? found && blocks == 1 && !broken : op == PATH_REMOVE ? blocks > 0 : found;
-    if (op == PATH_CHECK)
-        return present;
-    if (broken)
-    {
-        fprintf(stderr, "build: PATH is not changed, repair the file and run again\n");
-        return -1;
-    }
-    // The second pass removes the blocks, so that there is never more than one
-    for (size_t i = 0; i < sizeof rc_files / sizeof rc_files[0]; i++)
-    {
-        snprintf(path, sizeof path, "%s/%s", home, rc_files[i]);
-        rc_scan(path, quoted, 1);
-    }
-    if (op == PATH_ADD)
-    {
-        // zsh: ~/.zshrc; bash: ~/.bashrc (or ~/.bash_profile if only it exists); the others: ~/.profile
-        const char *shell = getenv("SHELL");
-        const char *rc = ".profile";
-        if (shell != NULL && strstr(shell, "zsh") != NULL)
-            rc = ".zshrc";
-        else if (shell != NULL && strstr(shell, "bash") != NULL)
-        {
-            char other[1100];
-            snprintf(other, sizeof other, "%s/.bashrc", home);
-            rc = mtime(other) == 0 ? ".bash_profile" : ".bashrc";
-        }
-        snprintf(path, sizeof path, "%s/%s", home, rc);
-        char *old = read_text(path);
-        int need_newline = old != NULL && old[0] != '\0' && old[strlen(old) - 1] != '\n';
-        free(old);
-        FILE *f = fopen(path, "ab");
-        if (f == NULL)
-        {
-            fprintf(stderr, "build: cannot write %s\n", path);
-            return present;
-        }
-        fprintf(f, "%s%s\nexport PATH=%s:\"$PATH\"\n%s\n", need_newline ? "\n" : "", MARK_BEGIN, quoted, MARK_END);
-        fclose(f);
-        printf("Added to %s\n", path);
-    }
-    return present;
-}
-
 #endif
 
-// After a successful build: offer to add the directory bin to PATH
-static void offer_path(void)
+//////////////////////////////////////////////////////////////////////////////
+// The installation
+//////////////////////////////////////////////////////////////////////////////
+
+// There is one installation: bin/, lib/ and include/ of one target without the folders of the targets, in
+// %LOCALAPPDATA%\Programs\RefalAB on Windows and in /opt/refalab on POSIX and Apple. On POSIX and Apple the programs
+// are reached by symbolic links in /usr/local/bin, so PATH is not changed.
+
+#define MAX_INSTALL 32
+#define LINK_DIR "/usr/local/bin"
+
+typedef struct
 {
-    char dir[600], answer[16];
-    bin_dir(dir, sizeof dir);
-    if (user_path(dir, PATH_CHECK))
+    char from[512]; // the file of the build
+    char to[256];   // its place inside the installation
+} item_t;
+
+static item_t items[MAX_INSTALL];
+static int nitems = 0;
+
+static void add_item(const char *dir, const char *name)
+{
+    if (nitems >= MAX_INSTALL)
+        fail("too many files", name);
+    snprintf(items[nitems].from, sizeof items[0].from, "%s/%s/%s", dir, target_dir, name);
+    snprintf(items[nitems].to, sizeof items[0].to, "%s/%s", dir, name);
+    nitems++;
+}
+
+// The files of the installation: of the release variant and, for "install all", of the debug one
+static void list_install(int last)
+{
+    char name[256], dll[256], implib[256];
+    add_item("include", "refalab.h");
+    for (int i = 0; i <= last; i++)
     {
-        printf("%s is already in PATH\n", dir);
+        const char *x = variants[i].suffix;
+        snprintf(name, sizeof name, "refalabc%s" EXE, x);
+        add_item("bin", name);
+        snprintf(name, sizeof name, "refalabb%s" EXE, x);
+        add_item("bin", name);
+        snprintf(name, sizeof name, "librefalab%s.a", x);
+        add_item("lib", name);
+        snprintf(name, sizeof name, "obj/refalab_initiator%s.o", x);
+        add_item("lib", name);
+        snprintf(name, sizeof name, "obj/refalab_debugger%s.o", x);
+        add_item("lib", name);
+        dll_names(&variants[i], dll, implib, sizeof dll);
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+        add_item("bin", strrchr(dll, '/') + 1);
+        add_item("lib", strrchr(implib, '/') + 1);
+#else
+        add_item("lib", strrchr(dll, '/') + 1);
+#endif
+    }
+}
+
+// The directory of the installation (with '/', which Windows also accepts in the names of files)
+static void install_dir(char *dir, size_t size)
+{
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    const char *local = getenv("LOCALAPPDATA");
+    if (local == NULL || local[0] == '\0')
+        fail("the variable is not set", "LOCALAPPDATA");
+    snprintf(dir, size, "%s/Programs/RefalAB", local);
+    for (char *p = dir; *p != '\0'; p++)
+        if (*p == '\\')
+            *p = '/';
+#else
+    snprintf(dir, size, "/opt/refalab");
+#endif
+}
+
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+
+static void windows_bin(const char *dir, char *bin, size_t size)
+{
+    snprintf(bin, size, "%s/bin", dir);
+    for (char *p = bin; *p != '\0'; p++)
+        if (*p == '/')
+            *p = '\\';
+}
+
+// Offer to add the directory bin of the installation to PATH
+static void offer_path(const char *dir)
+{
+    char bin[600], answer[16];
+    windows_bin(dir, bin, sizeof bin);
+    if (user_path(bin, PATH_CHECK))
+    {
+        printf("%s is already in PATH\n", bin);
         return;
     }
-    printf("Add %s to PATH? [y/N] ", dir);
+    printf("Add %s to PATH? [y/N] ", bin);
     fflush(stdout);
     if (fgets(answer, sizeof answer, stdin) == NULL)
     {
@@ -1295,9 +1199,172 @@ static void offer_path(void)
     }
     if (answer[0] != 'y' && answer[0] != 'Y')
         return;
-    if (user_path(dir, PATH_ADD) < 0)
-        return; // a damaged startup file: the reason is already printed
+    user_path(bin, PATH_ADD);
     printf("Done. Open a new terminal for the change to take effect.\n");
+}
+
+// HKCU\Software\RefalAB, the value InstallDir: the place of the installation, for uninstall
+static void remember_install(const char *dir)
+{
+    HKEY app;
+    if (RegCreateKeyExA(HKEY_CURRENT_USER, APP_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &app, NULL) != ERROR_SUCCESS)
+        fail("cannot write to the registry", APP_KEY);
+    reg_write(app, "InstallDir", REG_SZ, dir);
+    RegCloseKey(app);
+}
+
+static void installed_dir(char *dir, size_t size)
+{
+    HKEY app;
+    install_dir(dir, size);
+    if (RegOpenKeyExA(HKEY_CURRENT_USER, APP_KEY, 0, KEY_QUERY_VALUE, &app) == ERROR_SUCCESS)
+    {
+        char *saved = reg_read(app, "InstallDir", NULL);
+        if (saved[0] != '\0')
+            snprintf(dir, size, "%s", saved);
+        free(saved);
+        RegCloseKey(app);
+    }
+}
+
+#else
+
+static const char *const link_names[] = {"refalabc", "refalabb", "refalabc_dbg", "refalabb_dbg"};
+
+// Is path a symbolic link into the installation dir
+static int our_link(const char *path, const char *dir)
+{
+    char target[1024];
+    ssize_t n = readlink(path, target, sizeof target - 1);
+    if (n < 0)
+        return 0;
+    target[n] = '\0';
+    return strncmp(target, dir, strlen(dir)) == 0 && target[strlen(dir)] == '/';
+}
+
+// A file in /usr/local/bin that is not a link of the installation is never touched
+static void check_links(const char *dir)
+{
+    char path[256];
+    struct stat st;
+    for (size_t i = 0; i < sizeof link_names / sizeof link_names[0]; i++)
+    {
+        snprintf(path, sizeof path, LINK_DIR "/%s", link_names[i]);
+        if (lstat(path, &st) == 0 && !our_link(path, dir))
+            fail("the file is not a link of this installation, remove it by hand", path);
+    }
+}
+
+// Returns the number of the removed links
+static int remove_links(const char *dir)
+{
+    char path[256];
+    int removed = 0;
+    for (size_t i = 0; i < sizeof link_names / sizeof link_names[0]; i++)
+    {
+        snprintf(path, sizeof path, LINK_DIR "/%s", link_names[i]);
+        if (our_link(path, dir))
+        {
+            if (remove(path) != 0)
+                fail("cannot remove the file", path);
+            removed++;
+        }
+    }
+    return removed;
+}
+
+static void make_links(const char *dir, int last)
+{
+    char path[256], target[600];
+    make_dir(LINK_DIR);
+    for (int i = 0; i < 2 * (last + 1); i++)
+    {
+        snprintf(path, sizeof path, LINK_DIR "/%s", link_names[i]);
+        snprintf(target, sizeof target, "%s/bin/%s", dir, link_names[i]);
+        if (symlink(target, path) != 0)
+            fail("cannot create the link", path);
+        printf("%s -> %s\n", path, target);
+    }
+}
+
+static void need_root(const char *command)
+{
+    if (geteuid() != 0)
+        fail("the command needs the rights of the administrator, run it with sudo", command);
+}
+
+#endif
+
+// install [all]: nothing is built here, all the files must be already built; then the old installation is removed
+static void install(int last)
+{
+    char dir[512], to[900], parent[900];
+    int missing = 0;
+    detect_clang();
+    list_install(last);
+    for (int i = 0; i < nitems; i++)
+        if (mtime(items[i].from) == 0)
+        {
+            fprintf(stderr, "not built: %s\n", items[i].from);
+            missing = 1;
+        }
+    if (missing)
+        fail("nothing is installed, first run", last ? "build_refalab all" : "build_refalab");
+    install_dir(dir, sizeof dir);
+#if defined(REFALAB_POSIX) || defined(REFALAB_APPLE)
+    need_root("install");
+    check_links(dir);
+    umask(022);
+    remove_links(dir);
+#endif
+    printf("=== Installing to %s ===\n", dir);
+    remove_tree(dir); // the files are created anew, never overwritten (that matters for the signed files of macOS)
+    for (int i = 0; i < nitems; i++)
+    {
+        snprintf(to, sizeof to, "%s/%s", dir, items[i].to);
+        snprintf(parent, sizeof parent, "%s", to);
+        *strrchr(parent, '/') = '\0';
+        make_dir(parent);
+        copy_file(items[i].from, to);
+#if defined(REFALAB_POSIX) || defined(REFALAB_APPLE)
+        if (strncmp(items[i].to, "bin/", 4) == 0 && chmod(to, 0755) != 0)
+            fail("cannot set the rights of the file", to);
+#endif
+        printf("%s\n", items[i].to);
+    }
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    offer_path(dir); // before InstallDir: PATH_ADD keeps the key, PATH_REMOVE would delete it
+    remember_install(dir);
+#else
+    make_links(dir, last);
+#endif
+    printf("RefalAB is installed.\n");
+}
+
+static void uninstall(void)
+{
+    char dir[600];
+    struct stat st;
+    int found = 0;
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    char bin[700];
+    installed_dir(dir, sizeof dir);
+    found = stat(dir, &st) == 0;
+    windows_bin(dir, bin, sizeof bin);
+    if (user_path(bin, PATH_REMOVE) > 0) // also forgets the key HKCU\Software\RefalAB
+    {
+        printf("Removed the RefalAB bin directory from PATH. Open a new terminal for the change to take effect.\n");
+        found = 1;
+    }
+    RegDeleteKeyA(HKEY_CURRENT_USER, APP_KEY);
+#else
+    install_dir(dir, sizeof dir);
+    found = lstat(dir, &st) == 0;
+    need_root("uninstall");
+    found |= remove_links(dir) > 0;
+#endif
+    remove_tree(dir);
+    printf(found ? "RefalAB is uninstalled.\n" : "RefalAB is not installed.\n");
 }
 
 static void usage(FILE *f)
@@ -1305,17 +1372,19 @@ static void usage(FILE *f)
     fprintf(f, "usage: build_refalab [command]\n"
                "  (none)         build the release variant\n"
                "  all            build the release and the debug variants\n"
-               "  rebuild [all]  the same, but every step is done again\n"
-               "  clean          remove build, bin, lib and include and remove bin from PATH\n"
+               "  rebuild [all]  remove all that was built (both variants), then build\n"
+               "  install [all]  install the built release variant (all: also the debug one)\n"
+               "  uninstall      remove the installation\n"
+               "  clean          remove build, bin, lib and include\n"
                "  help           print this text (also: -h, --help)\n");
 }
 
 int main(int argc, char *argv[])
 {
-    int last = 0; // the last variant to build: 0 - release, 1 - debug (the release one is always built)
+    int last = 0, rebuild = 0; // the last variant to build: 0 - release, 1 - debug (the release one is always built)
     if (argc > 1 && strcmp(argv[1], "rebuild") == 0)
     {
-        force = 1;
+        rebuild = 1;
         argc--;
         argv++;
         if (argc > 1 && strcmp(argv[1], "all") != 0)
@@ -1323,6 +1392,16 @@ int main(int argc, char *argv[])
             usage(stderr);
             return 2;
         }
+    }
+    if (argc > 1 && strcmp(argv[1], "install") == 0 && !rebuild && (argc == 2 || (argc == 3 && strcmp(argv[2], "all") == 0)))
+    {
+        install(argc == 3);
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "uninstall") == 0 && !rebuild)
+    {
+        uninstall();
+        return 0;
     }
     if (argc > 2)
     {
@@ -1343,13 +1422,6 @@ int main(int argc, char *argv[])
             remove_tree("bin");
             remove_tree("lib");
             remove_tree("include");
-            char dir[600];
-            bin_dir(dir, sizeof dir);
-            int removed = user_path(dir, PATH_REMOVE);
-            if (removed > 0)
-                printf("Removed the RefalAB bin directory from PATH. Open a new terminal for the change to take effect.\n");
-            else if (removed == 0)
-                printf("%s is not in PATH, nothing to remove from it.\n", dir);
             return 0;
         }
         else if (strcmp(argv[1], "all") == 0)
@@ -1361,6 +1433,8 @@ int main(int argc, char *argv[])
         }
     }
     detect_clang();
+    if (rebuild)
+        remove_artifacts();
     build_include();
     for (int i = 0; i <= last; i++)
         build_comp(&variants[i]);
@@ -1376,6 +1450,6 @@ int main(int argc, char *argv[])
     if (done_steps == 0)
         printf(" Everything is up to date.\n");
     printf("=======================================================\n");
-    offer_path();
+    printf("Run build_refalab install%s to install RefalAB.\n", last ? " all" : "");
     return 0;
 }
