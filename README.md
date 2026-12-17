@@ -55,20 +55,28 @@ cd refalab
 
 Соберите и установите РефалАБ-систему.
 
-**Linux** (в macOS вместо `-DREFALAB_POSIX` укажите `-DREFALAB_APPLE`):
+**Linux:**
 
 ```sh
-clang -DREFALAB_POSIX build_refalab.c -o build_refalab
-./build_refalab
-sudo ./build_refalab install
+clang -DREFALAB_POSIX build_refalab.c -o build_refalab_posix
+./build_refalab_posix
+sudo ./build_refalab_posix install
+```
+
+**macOS:**
+
+```sh
+clang -DREFALAB_APPLE build_refalab.c -o build_refalab_apple
+./build_refalab_apple
+sudo ./build_refalab_apple install
 ```
 
 **Windows:**
 
 ```bat
-clang build_refalab.c -o build_refalab.exe
-build_refalab
-build_refalab install
+clang build_refalab.c -o build_refalab_windows.exe
+build_refalab_windows
+build_refalab_windows install
 ```
 
 Скомпилируйте и запустите пример (в Windows после `install` откройте новое окно командной строки):
@@ -86,7 +94,7 @@ Hello World!
 
 > [!NOTE]
 > В Windows программа с `--dll` ищет `refalabdll.dll` в своей папке, затем в `PATH`. Поэтому папка `bin` установки должна
-> быть в `PATH` (это предлагает `build_refalab install`) или DLL должна лежать рядом с программой. В Linux и macOS
+> быть в `PATH` (это предлагает `build_refalab_windows install`) или DLL должна лежать рядом с программой. В Linux и macOS
 > путь к библиотеке записывается в программу.
 
 Исходный текст примера (`tests/hello/src/hello.ref`):
@@ -115,15 +123,17 @@ $END.
 
 Систему собирает и устанавливает одна программа на Си — [build_refalab.c](build_refalab.c):
 
+`<система>` — `windows`, `posix` или `apple`.
+
 | Команда | Что делает |
 | :--- | :--- |
-| `build_refalab` | собирает обычный режим |
-| `build_refalab all` | собирает обычный режим и режим отладки |
-| `build_refalab rebuild [all]` | удаляет построенное для текущей платформы и собирает заново |
-| `build_refalab install [all]` | устанавливает обычный режим (`all` — оба режима) |
-| `build_refalab uninstall` | удаляет установку |
-| `build_refalab clean` | удаляет `build`, `bin`, `lib`, `include` |
-| `build_refalab help` | краткая справка (также `-h`, `--help`) |
+| `build_refalab_<система>` | собирает обычный режим |
+| `build_refalab_<система> all` | собирает обычный режим и режим отладки |
+| `build_refalab_<система> rebuild [all]` | удаляет построенное для текущей платформы и собирает заново |
+| `build_refalab_<система> install [all]` | устанавливает обычный режим (`all` — оба режима) |
+| `build_refalab_<система> uninstall` | удаляет установку |
+| `build_refalab_<система> clean` | удаляет `build`, `bin`, `lib`, `include` |
+| `build_refalab_<система> help` | краткая справка (также `-h`, `--help`) |
 
 Сборка складывает результат в `bin/<платформа>`, `lib/<платформа>` и `include/<платформа>`; при повторном запуске
 выполняется только то, что устарело. Работает РефалАБ-система только из установки:

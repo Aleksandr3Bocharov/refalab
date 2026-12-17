@@ -7,9 +7,9 @@
 // build_refalab.c - builds and installs the RefalAB system. It needs only clang and ar, no scripts.
 //
 // Compile it for the environment of the system:
-//     Windows:     clang build_refalab.c -o build_refalab.exe
-//     POSIX:       clang -DREFALAB_POSIX build_refalab.c -o build_refalab
-//     Apple:       clang -DREFALAB_APPLE build_refalab.c -o build_refalab
+//     Windows:     clang build_refalab.c -o build_refalab_windows.exe
+//     POSIX:       clang -DREFALAB_POSIX build_refalab.c -o build_refalab_posix
+//     Apple:       clang -DREFALAB_APPLE build_refalab.c -o build_refalab_apple
 // The two directives cannot be defined together. They are not checked against the real system.
 //
 // Commands (run from the root of RefalAB):
@@ -69,7 +69,8 @@
 #define EXE ".exe"                      // the suffix of the executables
 #define PLATFORM_CFLAGS ""              // no -DREFALAB_POSIX and no -DREFALAB_APPLE on Windows
 #define PLATFORM_LFLAGS "-pthread -static " // the linker flags of the compiler
-#define PLATFORM_SRC "xplatform_win"    // the platform module built as xplatform.o
+#define SELF "build_refalab_windows"      // the name of this program in the messages
+#define PLATFORM_SRC "xplatform_windows"    // the platform module built as xplatform.o
 #define OTHER_PLATFORM_SRC1 "xplatform_posix" // the platform modules of the other platforms are not built
 #define OTHER_PLATFORM_SRC2 "xplatform_apple"
 #elif defined(REFALAB_APPLE)
@@ -81,8 +82,9 @@
 #define EXE ""
 #define PLATFORM_CFLAGS " -DREFALAB_APPLE"
 #define PLATFORM_LFLAGS ""
+#define SELF "build_refalab_apple"
 #define PLATFORM_SRC "xplatform_apple"
-#define OTHER_PLATFORM_SRC1 "xplatform_win"
+#define OTHER_PLATFORM_SRC1 "xplatform_windows"
 #define OTHER_PLATFORM_SRC2 "xplatform_posix"
 #else
 #include <unistd.h>
@@ -93,8 +95,9 @@
 #define EXE ""
 #define PLATFORM_CFLAGS " -DREFALAB_POSIX"
 #define PLATFORM_LFLAGS ""
+#define SELF "build_refalab_posix"
 #define PLATFORM_SRC "xplatform_posix"
-#define OTHER_PLATFORM_SRC1 "xplatform_win"
+#define OTHER_PLATFORM_SRC1 "xplatform_windows"
 #define OTHER_PLATFORM_SRC2 "xplatform_apple"
 #endif
 
@@ -1293,7 +1296,7 @@ static void install(int last)
             missing = 1;
         }
     if (missing)
-        fail("nothing is installed, first run", last ? "build_refalab all" : "build_refalab");
+        fail("nothing is installed, first run", last ? SELF " all" : SELF);
     install_dir(dir, sizeof dir);
 #if defined(REFALAB_POSIX) || defined(REFALAB_APPLE)
     need_root("install");
@@ -1353,7 +1356,7 @@ static void uninstall(void)
 
 static void usage(FILE *f)
 {
-    fprintf(f, "usage: build_refalab [command]\n"
+    fprintf(f, "usage: " SELF " [command]\n"
                "  (none)         build the release variant\n"
                "  all            build the release and the debug variants\n"
                "  rebuild [all]  remove all that was built (both variants), then build\n"
@@ -1434,6 +1437,6 @@ int main(int argc, char *argv[])
     if (done_steps == 0)
         printf(" Everything is up to date.\n");
     printf("=======================================================\n");
-    printf("Run build_refalab install%s to install RefalAB.\n", last ? " all" : "");
+    printf("Run " SELF " install%s to install RefalAB.\n", last ? " all" : "");
     return 0;
 }

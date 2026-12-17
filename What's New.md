@@ -5,6 +5,10 @@
 
 **17-12-2026**
 
+Программа сборки РефалАБ-системы называется по системе: `build_refalab_windows`, `build_refalab_posix` или
+`build_refalab_apple` (исходный текст один - `build_refalab.c`). Модуль `xplatform_win.ref` переименован в
+`xplatform_windows.ref`.
+
 Новые команды `build_refalab install`, `install all` и `uninstall`. Устанавливаются только полностью собранные обычный
 режим или оба режима: в Windows - в `%LOCALAPPDATA%\Programs\RefalAB` с предложением добавить `bin` в `PATH`,
 в POSIX и macOS - в `/opt/refalab` со ссылками в `/usr/local/bin` (нужен `sudo`).

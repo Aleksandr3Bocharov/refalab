@@ -22,24 +22,24 @@
 
 Скомпилируйте программу сборки РефалАБ-системы:
 
-    clang build_refalab.c -o build_refalab.exe
+    clang build_refalab.c -o build_refalab_windows.exe
 
 Без директив `-DREFALAB_POSIX` и `-DREFALAB_APPLE` программа собирается для Windows.
 
 Запустите процесс сборки:
 
-    build_refalab
+    build_refalab_windows
 
 Без аргумента собирается обычный режим (`release`). Остальные команды:
 
-    build_refalab all
-    build_refalab rebuild
-    build_refalab rebuild all
-    build_refalab install
-    build_refalab install all
-    build_refalab uninstall
-    build_refalab clean
-    build_refalab help
+    build_refalab_windows all
+    build_refalab_windows rebuild
+    build_refalab_windows rebuild all
+    build_refalab_windows install
+    build_refalab_windows install all
+    build_refalab_windows uninstall
+    build_refalab_windows clean
+    build_refalab_windows help
 
 - `all` - собрать обычный режим и режим отладки (нужен, например, для `refalabb --debug`);
 - `rebuild`, `rebuild all` - удалить все построенное для текущей платформы в обоих режимах и собрать заново;

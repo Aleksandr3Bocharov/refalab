@@ -18,7 +18,7 @@
 
 Скомпилируйте программу сборки РефалАБ-системы:
 
-    clang -DREFALAB_POSIX build_refalab.c -o build_refalab
+    clang -DREFALAB_POSIX build_refalab.c -o build_refalab_posix
 
 Директивы `-DREFALAB_POSIX` и `-DREFALAB_APPLE` выбирают среду: POSIX (Linux и другие POSIX-совместимые ОС, кроме macOS)
 и Apple (macOS) соответственно, без них предполагается Windows. Среды независимы, и эти директивы нельзя определять
@@ -27,18 +27,18 @@
 
 Запустите процесс сборки:
 
-    ./build_refalab
+    ./build_refalab_posix
 
 Без аргумента собирается обычный режим (`release`). Остальные команды:
 
-    ./build_refalab all
-    ./build_refalab rebuild
-    ./build_refalab rebuild all
-    sudo ./build_refalab install
-    sudo ./build_refalab install all
-    sudo ./build_refalab uninstall
-    ./build_refalab clean
-    ./build_refalab help
+    ./build_refalab_posix all
+    ./build_refalab_posix rebuild
+    ./build_refalab_posix rebuild all
+    sudo ./build_refalab_posix install
+    sudo ./build_refalab_posix install all
+    sudo ./build_refalab_posix uninstall
+    ./build_refalab_posix clean
+    ./build_refalab_posix help
 
 - `all` - собрать обычный режим и режим отладки (нужен, например, для `refalabb --debug`);
 - `rebuild`, `rebuild all` - удалить все построенное для текущей платформы в обоих режимах и собрать заново;
