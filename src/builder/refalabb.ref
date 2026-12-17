@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-16
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -35,10 +35,10 @@
 //   stale     the stamps and the times of the files: is a file out of date?
 $START REFALABB;
 
-$ENTRY Go;
+$ENTRY Go, DropOld;
 $EXTERN Platform, Windows, ArgList, Clear_Dir, Cp, DoBuild, ExePath, Exist_Dir, Exist_File, Exit, Fail, ManifestPath, Path;
 $EXTERN ProgName, Prouts, Q, QF, Remove_Dir, Rp, Setup, Sh, StripTrail, NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM;
-$EXTERN MODULES, REBUILD;
+$EXTERN MODULES, REBUILD, DropFile, ExeExt, ModeDir, Suffix;
 $EXTERN ON, OFF, True, False;
 $ENTRY COMPILE, CLEAN;
 $EMPTY BUILD, COMPILE, CLEAN, HELP, ERROR;
@@ -155,7 +155,7 @@ $FUNC Usage
         <Prouts 'Commands:'>
         <Prouts '  build      compile the modules and link the program (the default)'>
         <Prouts '  compile    only compile the modules that are out of date'>
-        <Prouts '  rebuild    compile all the modules again and link the program'>
+        <Prouts '  rebuild    remove all that was built of the program in the current mode, then build it'>
         <Prouts '  clean      remove the directories build and bin of the program'>
         <Prouts ' '>
         <Prouts 'By default the program is built in the release mode (optimization; the files are in build/release/<target>/<manifest>).'>
@@ -206,6 +206,42 @@ $FUNC Execute2
 $FUNC DoClean
 {
     = <NeedManifest> <Rm ('build')> <Rm ('bin')>;
+}
+
+// <DropOld s.Command>: the command rebuild first removes all that was built of the program (the current manifest) for
+// the current target and mode: the objects and the executable files. The other mode, manifests and targets stay.
+$FUNC DropOld
+{
+    REBUILD = <DropDirs <ModeDir>> <DropExes <Suffix>>;
+    s.C = ;
+}
+
+// The directory of the mode, the target and the manifest, then its parents if they are empty.
+$FUNC DropDirs
+{
+    e.M =
+        <Rm (<Path ('build') (e.M) (<Cp 'target'>) (<Cp 'prj'>)>)>
+        <DropEmpty <Path (<Cp 'proj'>) ('build') (e.M) (<Cp 'target'>)>>
+        <DropEmpty <Path (<Cp 'proj'>) ('build') (e.M)>>;
+}
+
+// Remove_Dir removes only an empty directory, its message about another one is not needed.
+$FUNC DropEmpty
+{
+    e.D = <Ignore <Remove_Dir e.D>>;
+}
+
+$FUNC Ignore
+{
+    e.X = ;
+}
+
+// The program and its debugger with the suffix of the mode.
+$FUNC DropExes
+{
+    e.S =
+        <DropFile <Path (<Cp 'proj'>) ('bin') (<Cp 'target'>) (<Cp 'name'> e.S <ExeExt>)>>
+        <DropFile <Path (<Cp 'proj'>) ('bin') (<Cp 'target'>) (<Cp 'name'> '_debugger' e.S <ExeExt>)>>;
 }
 
 $FUNC NeedManifest

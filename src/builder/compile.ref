@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-14
+// 2026-12-16
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the compilation of the modules.
@@ -8,7 +8,7 @@ $START BBCOMPILE;
 
 $ENTRY DoBuild, TargetLine;
 $EXTERN CInclude, CRequired, Cp, DepFiles, DropFile, ExeExt, Exist_Dir, Exist_File, Fail, Flags, GetAll;
-$EXTERN LLRequired, Link, LoadProject, Load_File, Make_Dir, ModEntries, ModOpts, ModPlain, ModeDir, Opts;
+$EXTERN DropOld, LLRequired, Link, LoadProject, Load_File, Make_Dir, ModEntries, ModOpts, ModPlain, ModeDir, Opts;
 $EXTERN Out, OutDir, Path, Prouts, Q, QF, Root, Rp, Save_File, Sh, ShowLog, Src, Stale, StampOk, StdC, StdLL;
 $EXTERN Suffix, WriteStamp, True, False, NULL, Feof, Ferror, MODULES;
 // The characters of the target of clang that cannot be in a name of a directory.
@@ -71,6 +71,7 @@ $FUNC DoBuild
         <MkDir <Path (<Cp 'proj'>) ('build')>>
         <MkDir <Path (<Cp 'proj'>) ('build') (<ModeDir>)>>
         <LoadTarget>
+        <DropOld <Cp 'command'>>
         <MkDir <Path (<Cp 'proj'>) ('build') (<ModeDir>) (<Cp 'target'>)>>
         <MkDir <OutDir>>
         <MkDir <Path (<Cp 'proj'>) ('bin')>>

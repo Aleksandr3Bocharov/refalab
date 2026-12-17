@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-17
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the place of the RefalAB system and the settings of the run.
@@ -161,9 +161,17 @@ $FUNC Setup1
 $FUNC Setup2
 {
     False (e.R) s.M (e.D) s.V =
-        <Fail 'the library of the mode is not built: ' <Path (e.R) ('lib') ('librefalab' <Suffix1 s.M> '.a')>
-              '; build it with build_refalab all'>;
+        <NotInstalled <Exist_File <Path (e.R) ('lib') ('librefalab.a')>> <Path (e.R) ('lib')>>;
     True (e.R) s.M (e.D) s.V = <Setup3 (e.R) s.M (e.D) s.V>;
+}
+
+// There is no library of the mode: either only the release mode is installed, or refalabb is not started from an
+// installation (in the directory of the sources the libraries are in the folders of the targets).
+$FUNC NotInstalled
+{
+    True e.L = <Fail 'the debug mode is not installed: run build_refalab install all'>;
+    False e.L =
+        <Fail 'refalabb works only from an installed RefalAB (run build_refalab install), there is no library in ' e.L>;
 }
 
 $FUNC Setup3
@@ -194,7 +202,7 @@ $FUNC CheckDll
 $FUNC CheckDll1
 {
     True e.F = ;
-    False e.F = <Fail 'the dynamic library of the mode is not built: ' e.F '; build it with build_refalab all'>;
+    False e.F = <Fail 'the dynamic library of the mode is not built: ' e.F '; install it with build_refalab install'>;
 }
 
 $END.
