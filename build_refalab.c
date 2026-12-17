@@ -4,56 +4,43 @@
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
-// build_refalab.c
-// The builder of the RefalAB system: it needs only clang and no other tools
-// or scripts. Build and run it with one command:
-//     POSIX:   clang -DREFALAB_POSIX build_refalab.c -o build_refalab && ./build_refalab
-//     Apple:   clang -DREFALAB_APPLE build_refalab.c -o build_refalab && ./build_refalab
-//     Windows: clang build_refalab.c -o build_refalab.exe && build_refalab.exe
-// Only the release variant is built by default.
-// As everywhere in RefalAB, the directive REFALAB_POSIX selects the POSIX environment (Linux, BSD) and the directive
-// REFALAB_APPLE selects the Apple environment (macOS); without them the Windows environment is assumed.
-// The directives are independent and cannot be defined together. The builder does not check them against the real
-// system: the one who builds the system is responsible for the right directive.
-// Usage:
-//     build_refalab              - build the release variant
-//     build_refalab all          - build the release and the debug variants (-DREFALAB_DEBUG)
-//     build_refalab rebuild      - remove all that was built, then build the release variant
-//     build_refalab rebuild all  - remove all that was built, then build both variants
-//     build_refalab install      - install the release variant that has been built (nothing is built)
-//     build_refalab install all  - install both variants
-//     build_refalab uninstall    - remove the installation
-//     build_refalab clean        - remove build/, bin/, lib/ and include/
-//     build_refalab help       - print this usage (also: -h, --help)
-// After a successful build it offers to add the directory bin to the PATH of
-// the user; "clean" removes it from PATH without asking.
-//     Windows: the user variable Path in the registry (HKCU\Environment), the added directory
-//              is remembered in HKCU\Software\RefalAB (BinDir) to remove the old one later;
-//     POSIX, Apple: a block between the lines "# >>> refalab >>>" and "# <<< refalab <<<"
-//              in the startup file of the shell (~/.zshrc, ~/.bashrc or ~/.profile).
-// The build is incremental. A step is done again when its output is missing, is not newer than one of its inputs,
-// is newer than its stamp (someone else wrote it) or the stamp differs from the current one. The stamp is the command
-// of the step, the version, the target and the thread model of clang and a hash of the source and of the headers
-// that clang has found for it (-MMD), so other flags, another clang or a file with an old date are not missed.
-// The stamps are in build/<variant>/<target>/stamp. The stamp is removed before the step and written after its success,
-// so a failed or an interrupted step is always done again.
-// Result:
-//     include/refalab.h                                 - the header for developers (a copy of src/include/refalab.h)
-//     bin/refalabc, bin/refalabc_dbg                    - the compilers
-//     bin/refalabb, bin/refalabb_dbg                    - the builders of RefalAB programs (src/builder, written in RefalAB)
-//     lib/librefalab.a, lib/librefalab_dbg.a            - the libraries
-//     bin/refalabdll[_dbg].dll, lib/librefalabdll[_dbg].a - the dynamic libraries and their import libraries (Windows)
-//     lib/librefalabdll[_dbg].so                        - the dynamic libraries (POSIX)
-//     lib/librefalabdll[_dbg].dylib                     - the dynamic libraries (Apple)
-//     lib/obj/refalab_initiator[_dbg].o, lib/obj/refalab_debugger[_dbg].o
-// The files with the suffix _dbg belong to the debug variant: "all" builds them.
-// The intermediate files are in build/<variant>/<target>/, <target> is the target of clang (for example
-// x86_64-pc-linux-gnu or i686-w64-windows-gnu), so the builds for different targets do not overwrite each other.
-// bin/, lib/ and include/ also have a folder for every target. The builder refalabb works only from an installation,
-// where there are no folders of the targets (see the installation below).
-// Like the interpreter modules (see xfileio.c), it uses <dirent.h> and mkdir,
-// which clang provides on both platforms. Files and directories are handled
-// by C code, not by shell commands (mkdir -p, cp, rm do not exist in cmd.exe).
+// build_refalab.c - builds and installs the RefalAB system. It needs only clang and ar, no scripts.
+//
+// Compile it for the environment of the system:
+//     Windows:     clang build_refalab.c -o build_refalab.exe
+//     POSIX:       clang -DREFALAB_POSIX build_refalab.c -o build_refalab
+//     Apple:       clang -DREFALAB_APPLE build_refalab.c -o build_refalab
+// The two directives cannot be defined together. They are not checked against the real system.
+//
+// Commands (run from the root of RefalAB):
+//     (none)         build the release variant
+//     all            build the release and the debug variants
+//     rebuild [all]  remove all that was built for the target, then build
+//     install [all]  install the release variant (all: both variants); nothing is built
+//     uninstall      remove the installation
+//     clean          remove build/, bin/, lib/ and include/
+//     help           print the usage (also: -h, --help)
+//
+// Directories. <target> is the target of clang, for example x86_64-pc-linux-gnu; each target has its own files.
+//     build/<variant>/<target>/   intermediate files and stamps, <variant> is release or debug
+//     bin/<target>/               refalabc, refalabb; on Windows also refalabdll.dll
+//     lib/<target>/               librefalab.a and the dynamic library (on Windows its import library)
+//     lib/<target>/obj/           the objects of the initiator and of the debugger
+//     include/<target>/           refalab.h, a copy of src/include/refalab.h
+// The files of the debug variant have the suffix _dbg.
+//
+// Incremental build. A step is done again if
+//     - its output is missing or is not newer than one of its inputs (for C: the headers found by clang -MMD);
+//     - its output is newer than its stamp, that is, something else wrote it;
+//     - the stamp differs: the command, the version, target or thread model of clang, or the text of a source or header.
+// The stamp is removed before a step and written after its success, so a failed or interrupted step is repeated.
+//
+// Installation. The built files are only staged: RefalAB works from its installation, where bin/, lib/ and
+// include/ have no <target> directories. There is one installation:
+//     Windows:      %LOCALAPPDATA%\Programs\RefalAB; its bin can be added to the PATH of the user
+//     POSIX, Apple: /opt/refalab with symbolic links in /usr/local/bin; needs sudo
+//
+// Files and directories are handled by C code, because cmd.exe has no mkdir -p, cp and rm.
 //////////////////////////////////////////////////////////////////////////////
 
 #include <ctype.h>
@@ -582,7 +569,7 @@ static void compile_c(const variant_t *v, const char *flags, const char *src, co
     do_step();
 }
 
-// Copy the header for developers to include/, only if it differs: the programs of the users are not
+// Copy the header for developers to include/<target>/, only if it differs: the programs of the users are not
 // recompiled when nothing has changed in it
 static void build_include(void)
 {
@@ -633,7 +620,7 @@ static void remove_artifacts(void)
     }
 }
 
-// Build the C compiler of RefalAB: bin/refalabc[_dbg]
+// Build the compiler of RefalAB: bin/<target>/refalabc[_dbg]
 static void build_comp(const variant_t *v)
 {
     char *names[MAX_FILES];
@@ -676,7 +663,7 @@ static void build_comp(const variant_t *v)
 // This is where the RefalAB modules are compiled:
 //   1. the module is copied to build/<variant>/<target>/tmp, because the compiler writes
 //      its .ll and .lst files next to the source and the sources stay clean;
-//   2. the release compiler bin/refalabc translates the copy into LLVM IR (.ll);
+//   2. the release compiler bin/<target>/refalabc translates the copy into LLVM IR (.ll);
 //   3. the option -l,\" ...\" makes the compiler run clang on the .ll with these
 //      arguments: -o <obj> and the flags of the variant, which gives the object;
 //   4. the output of the compiler goes to build/<variant>/<target>/tmp/<name>.log, it is printed if the compilation fails.
@@ -693,8 +680,7 @@ static void compile_ref(const variant_t *v, const char *dir, const char *name, c
     new_step(v, obj, cmd);
     snprintf(step.source, sizeof step.source, "%s", src);
     add_input(src);
-    // The objects of the compiler and not bin/refalabc: it is common to all targets and is linked again after
-    // a change of the target, which is not a change of the compiler
+    // The objects of the compiler, not its executable: linking the compiler again is not a change of the compiler
     for (int i = 0; i < ncompiler; i++)
         add_input(compiler_objs[i]);
     if (begin_step())
@@ -725,7 +711,7 @@ static void build_inter(const variant_t *v)
     snprintf(lib, sizeof lib, "lib/%s/librefalab%s.a", target_dir, v->suffix);
     snprintf(ar, sizeof ar, "ar rcs %s", lib);
 
-    // C modules: the initiator and the debugger go to lib/obj, the rest to the library
+    // C modules: the initiator and the debugger go to lib/<target>/obj, the rest to the library
     for (int i = 0; i < nc; i++)
     {
         int standalone = strcmp(cnames[i], "initiator.c") == 0 || strcmp(cnames[i], "debugger.c") == 0;
@@ -784,10 +770,10 @@ static void dll_names(const variant_t *v, char *dll, char *implib, size_t size)
 }
 
 // Build the dynamic library from the same modules as the static one (build_inter must be called before).
-// Windows: bin/refalabdll[_dbg].dll and the import library lib/librefalabdll[_dbg].a; the code of Windows
+// Windows: bin/<target>/refalabdll[_dbg].dll and the import library lib/<target>/librefalabdll[_dbg].a; the code of Windows
 // is position independent, so the objects of the static library are linked. The data of the library
 // (the labels of the functions, refal) is imported by the MinGW auto-import of the linker.
-// POSIX: lib/librefalabdll[_dbg].so, Apple: lib/librefalabdll[_dbg].dylib; they need position independent objects, which are built
+// POSIX: lib/<target>/librefalabdll[_dbg].so, Apple: the same with .dylib; they need position independent objects, which are built
 // apart in build/<variant>/<target>/dll, so the static library stays as fast as before.
 // The names are not librefalab.*, so that -lrefalab always means the static library.
 static void build_dll(const variant_t *v)
@@ -871,7 +857,7 @@ static void build_dll(const variant_t *v)
     free_names(rnames, nr);
 }
 
-// Build the builder of RefalAB programs bin/refalabb[_dbg]: it is a RefalAB program (the modules
+// Build the builder of RefalAB programs bin/<target>/refalabb[_dbg]: it is a RefalAB program (the modules
 // src/builder/*.ref), so it is compiled like the RefalAB modules of the interpreter and linked
 // with the standard initiator and the library of the variant. The builder itself is not used
 // to build the RefalAB system, only to build the programs of the users.
@@ -1101,9 +1087,7 @@ static int user_path(const char *dir, int op)
 // The installation
 //////////////////////////////////////////////////////////////////////////////
 
-// There is one installation: bin/, lib/ and include/ of one target without the folders of the targets, in
-// %LOCALAPPDATA%\Programs\RefalAB on Windows and in /opt/refalab on POSIX and Apple. On POSIX and Apple the programs
-// are reached by symbolic links in /usr/local/bin, so PATH is not changed.
+// The place and the contents of the installation are described at the beginning of the file
 
 #define MAX_INSTALL 32
 #define LINK_DIR "/usr/local/bin"

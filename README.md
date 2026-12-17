@@ -49,20 +49,33 @@
 Нужны `clang` версии 18.1.8 или новее и `ar` (в Windows — LLVM Mingw-w64, в нем есть все необходимое).
 
 ```sh
-# 1. Скачайте исходники и перейдите в папку refalab
 git clone https://github.com/Aleksandr3Bocharov/refalab.git
 cd refalab
+```
 
-# 2. Соберите компилятор и интерпретатор (Linux)
+Соберите и установите РефалАБ-систему.
+
+**Linux** (в macOS вместо `-DREFALAB_POSIX` укажите `-DREFALAB_APPLE`):
+
+```sh
 clang -DREFALAB_POSIX build_refalab.c -o build_refalab
 ./build_refalab
 sudo ./build_refalab install
+```
 
-# 3. Скомпилируйте и запустите пример
-refalabb tests/hello --run
+**Windows:**
 
-# 4. То же, но с динамической библиотекой РефалАБ вместо статической
-refalabb tests/hello --dll --run
+```bat
+clang build_refalab.c -o build_refalab.exe
+build_refalab
+build_refalab install
+```
+
+Скомпилируйте и запустите пример (в Windows после `install` откройте новое окно командной строки):
+
+```sh
+refalabb tests/hello --run          # со статической библиотекой РефалАБ
+refalabb tests/hello --dll --run    # с динамической
 ```
 
 Результат:
@@ -72,21 +85,9 @@ Hello World!
 ```
 
 > [!NOTE]
-> Среду выбирает директива при сборке системы: `-DREFALAB_POSIX` — Linux и другие POSIX-системы, `-DREFALAB_APPLE` — macOS,
-> без директив — Windows. Определять обе директивы сразу нельзя; программа сборки не сверяет директиву с системой,
-> это ответственность того, кто собирает РефалАБ-систему.
->
-> **macOS:** `clang -DREFALAB_APPLE build_refalab.c -o build_refalab` и `./build_refalab`; пример запускается так же,
-> как в Linux.
->
-> **Windows:** `clang build_refalab.c -o build_refalab.exe`, `build_refalab`
-> и `build_refalab install` (без `sudo`); пример запускается так: `refalabb tests\hello --run`.
-
-> [!NOTE]
-> Программа с `--dll` при запуске должна найти динамическую библиотеку. В Linux и macOS `refalabb` записывает в программу
-> путь поиска: сначала папка самой программы, затем `lib` РефалАБ-системы. В Windows `refalabdll.dll` ищется сначала в папке
-> программы, затем в `PATH`: папка `bin` РефалАБ-системы должна быть в `PATH` (`build_refalab install` предлагает ее добавить)
-> или `refalabdll.dll` должна лежать рядом с программой.
+> В Windows программа с `--dll` ищет `refalabdll.dll` в своей папке, затем в `PATH`. Поэтому папка `bin` установки должна
+> быть в `PATH` (это предлагает `build_refalab install`) или DLL должна лежать рядом с программой. В Linux и macOS
+> путь к библиотеке записывается в программу.
 
 Исходный текст примера (`tests/hello/src/hello.ref`):
 
@@ -112,30 +113,28 @@ $END.
 | 🐧 **Linux** | [Build.POSIX.md](Build.POSIX.md) | `clang` 18.1.8+, `ar` |
 | 🍎 **macOS** | [Build.macOS.md](Build.macOS.md) | `clang` 18.1.8+, `ar` |
 
-Систему собирает одна программа на Си — [build_refalab.c](build_refalab.c). Режимы запуска:
+Систему собирает и устанавливает одна программа на Си — [build_refalab.c](build_refalab.c):
 
 | Команда | Что делает |
 | :--- | :--- |
 | `build_refalab` | собирает обычный режим |
-| `build_refalab all` | обычный режим и режим отладки |
-| `build_refalab rebuild` (или `rebuild all`) | удаляет построенное в обоих режимах и собирает заново |
-| `build_refalab install` (или `install all`) | устанавливает обычный режим (или оба) |
+| `build_refalab all` | собирает обычный режим и режим отладки |
+| `build_refalab rebuild [all]` | удаляет построенное для текущей платформы и собирает заново |
+| `build_refalab install [all]` | устанавливает обычный режим (`all` — оба режима) |
 | `build_refalab uninstall` | удаляет установку |
 | `build_refalab clean` | удаляет `build`, `bin`, `lib`, `include` |
-| `build_refalab help` (или `-h`, `--help`) | краткая справка |
+| `build_refalab help` | краткая справка (также `-h`, `--help`) |
 
-При повторном запуске пересобирается только то, что устарело. Установка выполняется в `/opt/refalab`
-(ссылки в `/usr/local/bin`, нужен `sudo`), в Windows - в `%LOCALAPPDATA%\Programs\RefalAB`.
+Сборка складывает результат в `bin/<платформа>`, `lib/<платформа>` и `include/<платформа>`; при повторном запуске
+выполняется только то, что устарело. Работает РефалАБ-система только из установки:
 
-**Результат установки** (после сборки эти файлы лежат в подпапках платформы: `bin/<платформа>` и т. д.)
+| Система | Папка установки | Как находятся программы |
+| :--- | :--- | :--- |
+| Windows | `%LOCALAPPDATA%\Programs\RefalAB` | `install` предлагает добавить `bin` в `PATH` |
+| Linux, macOS | `/opt/refalab` (нужен `sudo`) | ссылки в `/usr/local/bin` |
 
-| Что | Где |
-| :--- | :--- |
-| Компиляторы | `bin/refalabc` и `bin/refalabc_dbg` (режим отладки) |
-| Библиотеки интерпретатора | `lib/librefalab.a` и `lib/librefalab_dbg.a` |
-| Динамические библиотеки интерпретатора | Windows: `bin/refalabdll.dll` и библиотека импорта `lib/librefalabdll.a`; Linux: `lib/librefalabdll.so`; macOS: `lib/librefalabdll.dylib` (и версии `_dbg` для режима отладки) |
-| Объектные файлы запуска программ и отладчика | `lib/obj/` |
-| Сборщики РефалАБ-программ | `bin/refalabb` и `bin/refalabb_dbg` (режим отладки) |
+В установке есть компилятор `refalabc` и сборщик программ `refalabb` (`bin`), библиотеки интерпретатора (`lib`) и
+заголовок для разработчиков `refalab.h` (`include`). Подробнее — в [разделе 4](docs/R_4.md) руководства.
 
 ## 🚀 Запуск программ
 
@@ -164,7 +163,7 @@ hello/
 | `-v`, `--verbose` | печать выполняемых команд |
 | `-h`, `--help` | краткая справка |
 
-**2. Вручную, без переменных окружения.** Вызовите `bin/refalabc` и `clang` с явными путями и опциями
+**2. Вручную, без переменных окружения.** Вызовите `refalabc` и `clang` с явными путями и опциями
 (см. [раздел 4](docs/R_4.md) руководства).
 
 **Проверка сборки.** Запустите тесты `hello`, `fact`, `test0`…`test5` из папки [tests](tests):
@@ -234,7 +233,7 @@ refalab/
 ├── src/
 │   ├── builder/  # сборщик РефалАБ-программ refalabb (на РефалАБ)
 │   ├── comp/     # компилятор
-│   ├── include/  # файл заголовков для разработчиков (при сборке копируется в include/)
+│   ├── include/  # файл заголовков для разработчиков
 │   └── inter/    # интерпретатор и библиотека
 ├── tests/        # тестовые РефалАБ-программы (hello, fact, test0..test5)
 ├── docs/         # руководство пользователя
