@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-17
+// 2026-12-18
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -39,6 +39,10 @@
 // include/ have no <target> directories. There is one installation:
 //     Windows:      %LOCALAPPDATA%\Programs\RefalAB; its bin can be added to the PATH of the user
 //     POSIX, Apple: /opt/refalab with symbolic links in /usr/local/bin; needs sudo
+// The new installation is copied to <dir>.new and replaces the old one by a rename, so a failure leaves the old
+// installation as it was (on Windows the rename fails while its programs are running). Only a directory that is an
+// installation of RefalAB is replaced or removed: it has the file .refalab (written first by install and removed
+// last) or bin/refalabc. Another directory is never touched. install warns if the build is out of date.
 //
 // Files and directories are handled by C code, because cmd.exe has no mkdir -p, cp and rm.
 //////////////////////////////////////////////////////////////////////////////
@@ -291,18 +295,30 @@ static char *read_file(const char *path, size_t *size)
 }
 
 // Create a directory with all its parents (like mkdir -p)
+static int dry = 0; // the check before install: nothing is created, written or removed (see the steps of the build)
+
 static void make_dir(const char *path)
 {
+    if (dry)
+        return;
     char buf[512];
     strncpy(buf, path, sizeof buf - 1);
     buf[sizeof buf - 1] = '\0';
-    for (char *p = buf + 1; ; p++)
+    char *p = buf + 1;
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    // a drive is not a directory to create: _mkdir("C:") fails, but not with EEXIST
+    if (isalpha((unsigned char)buf[0]) && buf[1] == ':' && buf[2] == '/' && buf[3] != '\0')
+        p = buf + 3;
+#endif
+    for (;; p++)
     {
         if (*p == '/' || *p == '\0')
         {
             char c = *p;
             *p = '\0';
-            if (MKDIR(buf) != 0 && errno != EEXIST)
+            struct stat st;
+            // an existing directory is not an error, whatever errno says (a drive, a share)
+            if (MKDIR(buf) != 0 && errno != EEXIST && !(stat(buf, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR))
                 fail("cannot create the directory", buf);
             *p = c;
             if (c == '\0')
@@ -368,6 +384,10 @@ static void build_path(char *path, size_t size, const variant_t *v, const char *
 
 // The number of the steps done by this run
 static int done_steps = 0;
+
+// The check before install: the same steps as the build, but nothing is done, the steps that are out of date are counted
+static int dry_count = 0;
+static char dry_first[512];
 
 #define MAX_INPUTS (MAX_FILES + 8)
 
@@ -529,6 +549,12 @@ static int begin_step(void)
 {
     if (!stale())
         return 0;
+    if (dry)
+    {
+        if (dry_count++ == 0)
+            snprintf(dry_first, sizeof dry_first, "%s", step.output);
+        return 0;
+    }
     remove(step.stamp);
     remove(step.output);
     if (step.output2[0] != '\0')
@@ -583,7 +609,12 @@ static void build_include(void)
     char *f = read_file(from, &fn), *t = read_file(to, &tn);
     if (f == NULL)
         fail("cannot open the file (run it from the root of RefalAB)", from);
-    if (t == NULL || fn != tn || memcmp(f, t, fn) != 0)
+    if (dry)
+    {
+        if ((t == NULL || fn != tn || memcmp(f, t, fn) != 0) && dry_count++ == 0)
+            snprintf(dry_first, sizeof dry_first, "%s", to);
+    }
+    else if (t == NULL || fn != tn || memcmp(f, t, fn) != 0)
     {
         printf("=== Copying the header for developers ===\n");
         snprintf(dir, sizeof dir, "include/%s", target_dir);
@@ -631,7 +662,8 @@ static void build_comp(const variant_t *v)
     static char objs[MAX_FILES][512];
     int n = list_files("src/comp", ".c", names);
 
-    printf("=== Building compiler (%s) ===\n", v->name);
+    if (!dry)
+        printf("=== Building compiler (%s) ===\n", v->name);
     build_path(objdir, sizeof objdir, v, "comp");
     make_dir(objdir);
     snprintf(exe, sizeof exe, "bin/%s", target_dir);
@@ -704,7 +736,8 @@ static void build_inter(const variant_t *v)
     int nc = list_files("src/inter", ".c", cnames);
     int nr = list_files("src/inter", ".ref", rnames);
 
-    printf("=== Building interpreter (%s) ===\n", v->name);
+    if (!dry)
+        printf("=== Building interpreter (%s) ===\n", v->name);
     build_path(objdir, sizeof objdir, v, "inter");
     make_dir(objdir);
     build_path(src, sizeof src, v, "tmp"); // the temporary copies of the .ref modules
@@ -788,7 +821,8 @@ static void build_dll(const variant_t *v)
     int nc = list_files("src/inter", ".c", cnames);
     int nr = list_files("src/inter", ".ref", rnames);
 
-    printf("=== Building dynamic library (%s) ===\n", v->name);
+    if (!dry)
+        printf("=== Building dynamic library (%s) ===\n", v->name);
     build_path(interdir, sizeof interdir, v, "inter");
     dll_names(v, dll, implib, sizeof dll);
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
@@ -871,7 +905,8 @@ static void build_builder(const variant_t *v)
     static char objs[MAX_FILES][512];
     int nr = list_files("src/builder", ".ref", rnames);
 
-    printf("=== Building builder (%s) ===\n", v->name);
+    if (!dry)
+        printf("=== Building builder (%s) ===\n", v->name);
     build_path(objdir, sizeof objdir, v, "builder");
     make_dir(objdir);
     build_path(src, sizeof src, v, "tmp"); // the temporary copies of the .ref modules
@@ -915,11 +950,8 @@ enum
     PATH_REMOVE // remove the directory from PATH
 };
 
-// Windows: the user variable Path in the registry (HKCU\Environment). The directory that was added
-// to Path is remembered in HKCU\Software\RefalAB, the value BinDir: it is what lets the old directory
-// (installed elsewhere before) be found and removed. The type of Path (REG_SZ or REG_EXPAND_SZ) is kept.
-
-#define APP_KEY "Software\\RefalAB"
+// Windows: the user variable Path in the registry (HKCU\Environment). Its type (REG_SZ or REG_EXPAND_SZ) is kept.
+// Nothing else is written to the registry: the installation is always in the same place.
 
 // The length of a path without the trailing slashes
 static size_t trimmed_length(const char *p, size_t l)
@@ -995,92 +1027,41 @@ static void broadcast_change(void)
     SendMessageTimeoutA(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM) "Environment", SMTO_ABORTIFHUNG, 5000, NULL);
 }
 
-// PATH_CHECK:  returns 1 if dir is in Path and it is the directory remembered in BinDir.
-// PATH_ADD:    removes the remembered directory from Path (if it is another one), adds dir, remembers dir.
-// PATH_REMOVE: removes the remembered directory and dir from Path, forgets the remembered one;
-//              returns 1 if something was removed from Path.
+// PATH_CHECK:  returns 1 if dir is in Path.
+// PATH_ADD:    adds dir to Path unless it is there; returns 1 if it was added.
+// PATH_REMOVE: removes dir from Path; returns 1 if it was there.
 static int user_path(const char *dir, int op)
 {
-    HKEY env, app;
+    HKEY env;
     DWORD type;
-    int result = 0, changed = 0;
-
     if (RegOpenKeyExA(HKEY_CURRENT_USER, "Environment", 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &env) != ERROR_SUCCESS)
     {
         fprintf(stderr, "build: cannot open the user environment in the registry\n");
         return 0;
     }
-    char *saved = strdup(""); // the directory added by the previous run
-    if (RegOpenKeyExA(HKEY_CURRENT_USER, APP_KEY, 0, KEY_QUERY_VALUE, &app) == ERROR_SUCCESS)
-    {
-        free(saved);
-        saved = reg_read(app, "BinDir", NULL);
-        RegCloseKey(app);
-    }
     char *old = reg_read(env, "Path", &type);
     if (type != REG_SZ && type != REG_EXPAND_SZ)
         type = REG_EXPAND_SZ;
-    size_t cap = strlen(old) + strlen(saved) + strlen(dir) + 8;
-    char *work = calloc(cap, 1), *next = calloc(cap, 1);
-    if (saved == NULL || work == NULL || next == NULL)
+    char *work = calloc(strlen(old) + strlen(dir) + 8, 1);
+    if (work == NULL)
         fail("out of memory", "PATH");
 
-    if (op == PATH_CHECK)
+    int present = path_rewrite(old, dir, work) > 0; // work is Path without dir
+    int result = op == PATH_ADD ? !present : present;
+    if (op == PATH_ADD && !present)
     {
-        size_t dl = trimmed_length(dir, strlen(dir));
-        result = path_rewrite(old, dir, NULL) > 0 && trimmed_length(saved, strlen(saved)) == dl &&
-                 _strnicmp(saved, dir, dl) == 0;
+        if (work[0] != '\0')
+            strcat(work, ";");
+        strcat(work, dir);
     }
-    else
+    if (op != PATH_CHECK && result)
     {
-        // 1. Drop the remembered directory (it may be the place of an earlier installation)
-        path_rewrite(old, saved, work);
-        if (op == PATH_REMOVE)
-        {
-            // 2. Drop the current one, even if it was not remembered
-            result = path_rewrite(old, saved, NULL) > 0;
-            strcpy(next, work);
-            if (path_rewrite(next, dir, work) > 0)
-                result = 1;
-        }
-        else
-        {
-            // 2. Add the current one unless the user has already added it by hand
-            if (path_rewrite(work, dir, NULL) == 0)
-            {
-                if (work[0] != '\0')
-                    strcat(work, ";");
-                strcat(work, dir);
-            }
-        }
-        if (strcmp(work, old) != 0)
-        {
-            reg_write(env, "Path", type, work);
-            changed = 1;
-        }
-        // 3. Remember (or forget) the directory
-        if (op == PATH_ADD)
-        {
-            if (RegCreateKeyExA(HKEY_CURRENT_USER, APP_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &app, NULL) == ERROR_SUCCESS)
-            {
-                reg_write(app, "BinDir", REG_SZ, dir);
-                RegCloseKey(app);
-            }
-            changed = 1;
-        }
-        else if (saved[0] != '\0')
-        {
-            RegDeleteKeyA(HKEY_CURRENT_USER, APP_KEY);
-            changed = 1;
-        }
-        if (changed)
-            broadcast_change();
+        reg_write(env, "Path", type, work);
+        broadcast_change();
     }
     RegCloseKey(env);
-    free(saved);
     free(old);
     free(work);
-    free(next);
     return result;
 }
 
@@ -1190,30 +1171,6 @@ static void offer_path(const char *dir)
     printf("Done. Open a new terminal for the change to take effect.\n");
 }
 
-// HKCU\Software\RefalAB, the value InstallDir: the place of the installation, for uninstall
-static void remember_install(const char *dir)
-{
-    HKEY app;
-    if (RegCreateKeyExA(HKEY_CURRENT_USER, APP_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &app, NULL) != ERROR_SUCCESS)
-        fail("cannot write to the registry", APP_KEY);
-    reg_write(app, "InstallDir", REG_SZ, dir);
-    RegCloseKey(app);
-}
-
-static void installed_dir(char *dir, size_t size)
-{
-    HKEY app;
-    install_dir(dir, size);
-    if (RegOpenKeyExA(HKEY_CURRENT_USER, APP_KEY, 0, KEY_QUERY_VALUE, &app) == ERROR_SUCCESS)
-    {
-        char *saved = reg_read(app, "InstallDir", NULL);
-        if (saved[0] != '\0')
-            snprintf(dir, size, "%s", saved);
-        free(saved);
-        RegCloseKey(app);
-    }
-}
-
 #else
 
 static const char *const link_names[] = {"refalabc", "refalabb", "refalabc_dbg", "refalabb_dbg"};
@@ -1282,10 +1239,105 @@ static void need_root(const char *command)
 
 #endif
 
+// The file that install creates first in the directory of the installation: an interrupted installation is also known
+#define MARKER ".refalab"
+
+// May the directory be removed as an installation of RefalAB? Yes, if it has the marker or the compiler, or does not
+// exist, or is empty (it is removed then). Another directory is never removed: for uninstall the place comes
+// from the registry, where it could be written wrongly.
+static int ours(const char *dir)
+{
+    char path[900];
+    snprintf(path, sizeof path, "%s/" MARKER, dir);
+    if (mtime(path) != 0)
+        return 1;
+    snprintf(path, sizeof path, "%s/bin/refalabc" EXE, dir);
+    return mtime(path) != 0 || mtime(dir) == 0 || RMDIR(dir) == 0;
+}
+
+// Remove a file or a directory with all it contains and do not stop at an error: returns 1 if something is left.
+// The entry keep of the directory itself is left too (it is removed by the caller).
+static int try_remove(const char *path, const char *keep)
+{
+    struct stat st;
+    int bad = 0;
+    if (LSTAT(path, &st) != 0)
+        return 0;
+    if (S_ISDIR(st.st_mode))
+    {
+        DIR *d = opendir(path);
+        if (d == NULL)
+            return 1;
+        for (struct dirent *e = readdir(d); e != NULL; e = readdir(d))
+        {
+            char sub[1024];
+            if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0 || (keep != NULL && strcmp(e->d_name, keep) == 0))
+                continue;
+            snprintf(sub, sizeof sub, "%s/%s", path, e->d_name);
+            bad |= try_remove(sub, NULL);
+        }
+        closedir(d);
+        if (keep == NULL && RMDIR(path) != 0)
+            bad = 1;
+    }
+    else if (remove(path) != 0)
+        bad = 1;
+    return bad;
+}
+
+// Remove an installation, the marker last: if something cannot be removed, the rest is still known as an installation
+static int remove_installation(const char *dir)
+{
+    char marker[900];
+    if (try_remove(dir, MARKER))
+        return 1;
+    snprintf(marker, sizeof marker, "%s/" MARKER, dir);
+    return (mtime(marker) != 0 && remove(marker) != 0) || RMDIR(dir) != 0;
+}
+
+// The leftovers of an interrupted install or uninstall: <dir>.new, the new installation that was being copied, and
+// <dir>.old, the old one that was being removed
+static void clean_leftover(const char *dir)
+{
+    if (mtime(dir) == 0)
+        return;
+    if (!ours(dir))
+        fail("the directory is not an installation of RefalAB, remove it by hand", dir);
+    if (remove_installation(dir))
+        fail("cannot remove the directory, close the programs that use RefalAB", dir);
+}
+
+// All the steps of the build: the release variant and, if last is 1, the debug one
+static void build_steps(int last)
+{
+    build_include();
+    for (int i = 0; i <= last; i++)
+        build_comp(&variants[i]);
+    for (int i = 0; i <= last; i++)
+    {
+        build_inter(&variants[i]);
+        build_dll(&variants[i]);
+    }
+    for (int i = 0; i <= last; i++)
+        build_builder(&variants[i]);
+}
+
+// Warn if the build is out of date: the steps of the build are checked as if it were started, but nothing is done.
+// The installation goes on: the files of the build are what the user has built.
+static void check_up_to_date(int last)
+{
+    dry = 1;
+    build_steps(last);
+    dry = 0;
+    if (dry_count > 0)
+        fprintf(stderr, "warning: the build is out of date (steps to do: %d, the first: %s), run %s first\n", dry_count, dry_first,
+                last ? SELF " all" : SELF);
+}
+
 // install [all]: nothing is built here, all the files must be already built; then the old installation is removed
 static void install(int last)
 {
-    char dir[512], to[900], parent[900];
+    char dir[512], newdir[520], olddir[520], to[900], parent[900];
     int missing = 0;
     detect_clang();
     list_install(last);
@@ -1297,18 +1349,31 @@ static void install(int last)
         }
     if (missing)
         fail("nothing is installed, first run", last ? SELF " all" : SELF);
+    check_up_to_date(last);
     install_dir(dir, sizeof dir);
+    snprintf(newdir, sizeof newdir, "%s.new", dir);
+    snprintf(olddir, sizeof olddir, "%s.old", dir);
 #if defined(REFALAB_POSIX) || defined(REFALAB_APPLE)
     need_root("install");
     check_links(dir);
     umask(022);
-    remove_links(dir);
 #endif
+    if (!ours(dir))
+        fail("the directory is not an installation of RefalAB, remove it by hand", dir);
+    clean_leftover(newdir);
+    clean_leftover(olddir);
+
+    // The new installation is copied aside; the old one is replaced by it only when it is ready. The files are
+    // created anew, never overwritten (that matters for the signed files of macOS).
     printf("=== Installing to %s ===\n", dir);
-    remove_tree(dir); // the files are created anew, never overwritten (that matters for the signed files of macOS)
+    make_dir(newdir);
+    snprintf(to, sizeof to, "%s/" MARKER, newdir);
+    FILE *marker = fopen(to, "wb");
+    if (marker == NULL || fputs("RefalAB installation\n", marker) == EOF || fclose(marker) != 0)
+        fail("cannot write the file", to);
     for (int i = 0; i < nitems; i++)
     {
-        snprintf(to, sizeof to, "%s/%s", dir, items[i].to);
+        snprintf(to, sizeof to, "%s/%s", newdir, items[i].to);
         snprintf(parent, sizeof parent, "%s", to);
         *strrchr(parent, '/') = '\0';
         make_dir(parent);
@@ -1319,10 +1384,21 @@ static void install(int last)
 #endif
         printf("%s\n", items[i].to);
     }
+    int had_old = mtime(dir) != 0;
+    if (had_old && rename(dir, olddir) != 0) // it fails if the programs of the old installation are running
+        fail("cannot replace the installation (the old one is left as it was), close the programs that use RefalAB", dir);
+    if (rename(newdir, dir) != 0)
+    {
+        if (had_old)
+            rename(olddir, dir);
+        fail("cannot put the new installation in place", dir);
+    }
+    if (had_old && remove_installation(olddir))
+        fprintf(stderr, "warning: cannot remove the old installation completely, remove it by hand: %s\n", olddir);
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
-    offer_path(dir); // before InstallDir: PATH_ADD keeps the key, PATH_REMOVE would delete it
-    remember_install(dir);
+    offer_path(dir);
 #else
+    remove_links(dir); // the links of the debug variant must not stay after "install" that follows "install all"
     make_links(dir, last);
 #endif
     printf("RefalAB is installed.\n");
@@ -1330,28 +1406,49 @@ static void install(int last)
 
 static void uninstall(void)
 {
-    char dir[600];
+    char dir[600], newdir[620], olddir[620];
     struct stat st;
     int found = 0;
+    install_dir(dir, sizeof dir);
+    snprintf(newdir, sizeof newdir, "%s.new", dir);
+    snprintf(olddir, sizeof olddir, "%s.old", dir);
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    int exists = stat(dir, &st) == 0;
+#else
+    int exists = lstat(dir, &st) == 0;
+    need_root("uninstall");
+#endif
+    // The directory goes first: if it cannot be removed, nothing else is changed
+    if (!ours(dir))
+        printf("The directory %s is not an installation of RefalAB, it is left as it is.\n", dir);
+    else
+    {
+        clean_leftover(newdir);
+        clean_leftover(olddir);
+        if (exists)
+        {
+            if (rename(dir, olddir) != 0) // it fails if the programs of the installation are running
+                fail("cannot remove the installation, close the programs that use RefalAB", dir);
+            if (remove_installation(olddir))
+                fprintf(stderr, "warning: cannot remove the installation completely, remove it by hand: %s\n", olddir);
+            found = 1;
+        }
+    }
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
     char bin[700];
-    installed_dir(dir, sizeof dir);
-    found = stat(dir, &st) == 0;
     windows_bin(dir, bin, sizeof bin);
-    if (user_path(bin, PATH_REMOVE) > 0) // also forgets the key HKCU\Software\RefalAB
+    if (user_path(bin, PATH_REMOVE))
     {
         printf("Removed the RefalAB bin directory from PATH. Open a new terminal for the change to take effect.\n");
         found = 1;
     }
-    RegDeleteKeyA(HKEY_CURRENT_USER, APP_KEY);
 #else
-    install_dir(dir, sizeof dir);
-    found = lstat(dir, &st) == 0;
-    need_root("uninstall");
     found |= remove_links(dir) > 0;
 #endif
-    remove_tree(dir);
-    printf(found ? "RefalAB is uninstalled.\n" : "RefalAB is not installed.\n");
+    if (found)
+        printf("RefalAB is uninstalled.\n");
+    else if (ours(dir)) // ours() is also true for a missing directory
+        printf("RefalAB is not installed.\n");
 }
 
 static void usage(FILE *f)
@@ -1422,16 +1519,7 @@ int main(int argc, char *argv[])
     detect_clang();
     if (rebuild)
         remove_artifacts();
-    build_include();
-    for (int i = 0; i <= last; i++)
-        build_comp(&variants[i]);
-    for (int i = 0; i <= last; i++)
-    {
-        build_inter(&variants[i]);
-        build_dll(&variants[i]);
-    }
-    for (int i = 0; i <= last; i++)
-        build_builder(&variants[i]);
+    build_steps(last);
     printf("=======================================================\n");
     printf(" RefalAB build successfully completed!\n");
     if (done_steps == 0)
