@@ -40,7 +40,8 @@
 //     Windows:      %LOCALAPPDATA%\Programs\RefalAB; its bin can be added to the PATH of the user
 //     POSIX, Apple: /opt/refalab with symbolic links in /usr/local/bin; needs sudo
 // The new installation is copied to <dir>.new and replaces the old one by a rename, so a failure leaves the old
-// installation as it was (on Windows the rename fails while its programs are running). Only a directory that is an
+// installation as it was. If the directory cannot be renamed (on Windows a running program or a terminal that watches
+// the directories of PATH holds it), the files are replaced one by one, the files in use are put aside as *.old. Only a directory that is an
 // installation of RefalAB is replaced or removed: it has the file .refalab (written first by install and removed
 // last) or bin/refalabc. Another directory is never touched. install warns if the build is out of date.
 //
@@ -1242,9 +1243,33 @@ static void need_root(const char *command)
 // The file that install creates first in the directory of the installation: an interrupted installation is also known
 #define MARKER ".refalab"
 
+// Are there files (not only directories) in the path?
+static int has_files(const char *path)
+{
+    struct stat st;
+    if (LSTAT(path, &st) != 0)
+        return 0;
+    if (!S_ISDIR(st.st_mode))
+        return 1;
+    DIR *d = opendir(path);
+    if (d == NULL)
+        return 1;
+    int found = 0;
+    for (struct dirent *e = readdir(d); e != NULL && !found; e = readdir(d))
+    {
+        char sub[1024];
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+            continue;
+        snprintf(sub, sizeof sub, "%s/%s", path, e->d_name);
+        found = has_files(sub);
+    }
+    closedir(d);
+    return found;
+}
+
 // May the directory be removed as an installation of RefalAB? Yes, if it has the marker or the compiler, or does not
-// exist, or is empty (it is removed then). Another directory is never removed: for uninstall the place comes
-// from the registry, where it could be written wrongly.
+// exist, or has no files at all (there is nothing to lose, for example after an interrupted replacement). Another
+// directory is never removed: for uninstall the place may be wrong.
 static int ours(const char *dir)
 {
     char path[900];
@@ -1252,7 +1277,7 @@ static int ours(const char *dir)
     if (mtime(path) != 0)
         return 1;
     snprintf(path, sizeof path, "%s/bin/refalabc" EXE, dir);
-    return mtime(path) != 0 || mtime(dir) == 0 || RMDIR(dir) == 0;
+    return mtime(path) != 0 || mtime(dir) == 0 || !has_files(dir);
 }
 
 // Remove a file or a directory with all it contains and do not stop at an error: returns 1 if something is left.
@@ -1297,14 +1322,102 @@ static int remove_installation(const char *dir)
 
 // The leftovers of an interrupted install or uninstall: <dir>.new, the new installation that was being copied, and
 // <dir>.old, the old one that was being removed
-static void clean_leftover(const char *dir)
+static void clean_leftover(const char *dir, int must)
 {
     if (mtime(dir) == 0)
         return;
     if (!ours(dir))
         fail("the directory is not an installation of RefalAB, remove it by hand", dir);
     if (remove_installation(dir))
-        fail("cannot remove the directory, close the programs that use RefalAB", dir);
+    {
+        if (must)
+            fail("cannot remove the directory, close the programs that use RefalAB", dir);
+        fprintf(stderr, "warning: cannot remove the directory completely, remove it by hand: %s\n", dir);
+    }
+}
+
+// Remove a file; if it cannot be removed (on Windows a running program cannot be deleted, but can be renamed), put it
+// aside as <file>.old, which the next install or uninstall removes. Returns 1 if the file is still in the way.
+static int remove_or_aside(const char *file)
+{
+    char aside[1024];
+    if (remove(file) == 0)
+        return 0;
+    for (int i = 0; i < 100; i++)
+    {
+        if (i == 0)
+            snprintf(aside, sizeof aside, "%s.old", file);
+        else
+            snprintf(aside, sizeof aside, "%s.old%d", file, i);
+        if (mtime(aside) == 0 && rename(file, aside) == 0)
+            return 0;
+    }
+    return 1;
+}
+
+// Make the directory empty file by file, except the file keep of the top directory. The directories that are in use
+// (a program watches them) stay. Returns 1 if some file could not be removed or put aside.
+static int purge(const char *path, const char *keep)
+{
+    struct stat st;
+    int bad = 0;
+    if (LSTAT(path, &st) != 0)
+        return 0;
+    if (!S_ISDIR(st.st_mode))
+        return remove_or_aside(path);
+    DIR *d = opendir(path);
+    if (d == NULL)
+        return 1;
+    for (struct dirent *e = readdir(d); e != NULL; e = readdir(d))
+    {
+        char sub[1024];
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0 || (keep != NULL && strcmp(e->d_name, keep) == 0))
+            continue;
+        snprintf(sub, sizeof sub, "%s/%s", path, e->d_name);
+        bad |= purge(sub, NULL);
+        if (LSTAT(sub, &st) == 0 && S_ISDIR(st.st_mode))
+            (void)RMDIR(sub);
+    }
+    closedir(d);
+    return bad;
+}
+
+// Move the contents of from into to (which exists) file by file, replacing the files of to. Returns 1 on a failure.
+static int move_into(const char *from, const char *to)
+{
+    DIR *d = opendir(from);
+    if (d == NULL)
+        return 1;
+    int bad = 0;
+    for (struct dirent *e = readdir(d); e != NULL && !bad; e = readdir(d))
+    {
+        char src[1024], dst[1024];
+        struct stat st;
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+            continue;
+        snprintf(src, sizeof src, "%s/%s", from, e->d_name);
+        snprintf(dst, sizeof dst, "%s/%s", to, e->d_name);
+        if (LSTAT(src, &st) == 0 && S_ISDIR(st.st_mode))
+        {
+            make_dir(dst);
+            bad = move_into(src, dst);
+            (void)RMDIR(src);
+        }
+        else
+            bad = (mtime(dst) != 0 && remove_or_aside(dst)) || rename(src, dst) != 0;
+    }
+    closedir(d);
+    return bad;
+}
+
+// The marker file of an installation
+static void write_marker(const char *dir)
+{
+    char path[900];
+    snprintf(path, sizeof path, "%s/" MARKER, dir);
+    FILE *f = fopen(path, "wb");
+    if (f == NULL || fputs("RefalAB installation\n", f) == EOF || fclose(f) != 0)
+        fail("cannot write the file", path);
 }
 
 // All the steps of the build: the release variant and, if last is 1, the debug one
@@ -1360,17 +1473,14 @@ static void install(int last)
 #endif
     if (!ours(dir))
         fail("the directory is not an installation of RefalAB, remove it by hand", dir);
-    clean_leftover(newdir);
-    clean_leftover(olddir);
+    clean_leftover(newdir, 1);
+    clean_leftover(olddir, 0);
 
     // The new installation is copied aside; the old one is replaced by it only when it is ready. The files are
     // created anew, never overwritten (that matters for the signed files of macOS).
     printf("=== Installing to %s ===\n", dir);
     make_dir(newdir);
-    snprintf(to, sizeof to, "%s/" MARKER, newdir);
-    FILE *marker = fopen(to, "wb");
-    if (marker == NULL || fputs("RefalAB installation\n", marker) == EOF || fclose(marker) != 0)
-        fail("cannot write the file", to);
+    write_marker(newdir);
     for (int i = 0; i < nitems; i++)
     {
         snprintf(to, sizeof to, "%s/%s", newdir, items[i].to);
@@ -1385,16 +1495,26 @@ static void install(int last)
         printf("%s\n", items[i].to);
     }
     int had_old = mtime(dir) != 0;
-    if (had_old && rename(dir, olddir) != 0) // it fails if the programs of the old installation are running
-        fail("cannot replace the installation (the old one is left as it was), close the programs that use RefalAB", dir);
-    if (rename(newdir, dir) != 0)
+    if (had_old && rename(dir, olddir) != 0)
     {
-        if (had_old)
-            rename(olddir, dir);
-        fail("cannot put the new installation in place", dir);
+        // The directory is in use: on Windows a running program, or a terminal that watches the directories of PATH,
+        // does not let it be renamed. Then the files are replaced one by one: the files in use are put aside.
+        printf("The installation is in use, its files are replaced one by one.\n");
+        if (purge(dir, MARKER) || move_into(newdir, dir))
+            fail("cannot replace the files of the installation, close the programs that use RefalAB and run it again", dir);
+        (void)try_remove(newdir, NULL);
     }
-    if (had_old && remove_installation(olddir))
-        fprintf(stderr, "warning: cannot remove the old installation completely, remove it by hand: %s\n", olddir);
+    else
+    {
+        if (rename(newdir, dir) != 0)
+        {
+            if (had_old)
+                rename(olddir, dir);
+            fail("cannot put the new installation in place", dir);
+        }
+        if (had_old && remove_installation(olddir))
+            fprintf(stderr, "warning: cannot remove the old installation completely, remove it by hand: %s\n", olddir);
+    }
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
     offer_path(dir);
 #else
@@ -1423,13 +1543,22 @@ static void uninstall(void)
         printf("The directory %s is not an installation of RefalAB, it is left as it is.\n", dir);
     else
     {
-        clean_leftover(newdir);
-        clean_leftover(olddir);
+        clean_leftover(newdir, 1);
+        clean_leftover(olddir, 0);
         if (exists)
         {
-            if (rename(dir, olddir) != 0) // it fails if the programs of the installation are running
-                fail("cannot remove the installation, close the programs that use RefalAB", dir);
-            if (remove_installation(olddir))
+            if (rename(dir, olddir) != 0)
+            {
+                // The directory is in use (see install): its files are removed one by one, the marker last
+                if (purge(dir, MARKER))
+                    fail("cannot remove the files of the installation, close the programs that use RefalAB", dir);
+                if (remove_installation(dir))
+                {
+                    write_marker(dir); // the directory stays known as an installation of RefalAB
+                    fprintf(stderr, "warning: the directory is in use and is not removed, remove it by hand: %s\n", dir);
+                }
+            }
+            else if (remove_installation(olddir))
                 fprintf(stderr, "warning: cannot remove the installation completely, remove it by hand: %s\n", olddir);
             found = 1;
         }
