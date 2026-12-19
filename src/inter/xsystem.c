@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-18
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
@@ -15,6 +15,9 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <errno.h>
+#if !defined REFALAB_POSIX && !defined REFALAB_APPLE
+#include <windows.h>
+#endif
 #include "refalab.h"
 #include "interface.h"
 
@@ -213,9 +216,48 @@ char get_current_dir_0[] = {Z7 'G', 'E', 'T', '_', 'C', 'U', 'R', 'R', 'E', 'N',
 G_L_B uint8_t refalab_get_current_dir = '\122';
 void (*get_current_dir_1)(void) = get_current_dir_;
 
-// Real_Path: <Real_Path e.FileName> - POSIX and Apple: the absolute path of the file with all symbolic links,
-// "." and ".." resolved by realpath(); the symbol NULL when it cannot be resolved (there is no such file).
-// Windows: the argument as it is (symbolic links to executables are rare there).
+// The absolute path of the file or directory with all symbolic links, "." and ".." resolved, in a new string
+// (free() it); NULL when it cannot be resolved (there is no such file).
+static char *resolve_path(const char *file_name)
+{
+#if defined REFALAB_POSIX || defined REFALAB_APPLE
+    return realpath(file_name, NULL);
+#else
+    // Windows: the final path of the opened file. FILE_FLAG_BACKUP_SEMANTICS lets a directory be opened, access 0 only
+    // asks for the information about the file. The path has the prefix \\?\ (\\?\UNC\ for a network path).
+    HANDLE file = CreateFileA(file_name, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                              FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+        return NULL;
+    const DWORD flags = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS;
+    const DWORD size = GetFinalPathNameByHandleA(file, NULL, 0, flags);
+    char *final_path = size == 0 ? NULL : malloc((size_t)size + 1);
+    if (final_path != NULL)
+    {
+        const DWORD length = GetFinalPathNameByHandleA(file, final_path, size + 1, flags);
+        if (length == 0 || length > size)
+        {
+            free(final_path);
+            final_path = NULL;
+        }
+    }
+    CloseHandle(file);
+    if (final_path == NULL)
+        return NULL;
+    if (strncmp(final_path, "\\\\?\\UNC\\", 8) == 0)
+    {
+        final_path[6] = '\\'; // \\?\UNC\server\share -> \\server\share
+        memmove(final_path + 2, final_path + 8, strlen(final_path + 8) + 1);
+    }
+    else if (strncmp(final_path, "\\\\?\\", 4) == 0)
+        memmove(final_path, final_path + 4, strlen(final_path + 4) + 1);
+    return final_path;
+#endif
+}
+
+// Real_Path: <Real_Path e.FileName> - the absolute path of the file or directory with all symbolic links (also
+// junctions on Windows), "." and ".." resolved; the symbol NULL when it cannot be resolved (there is no such file).
+// POSIX and Apple: realpath(). Windows: GetFinalPathNameByHandle(); the letters are of the real case, '\' separates.
 static void real_path_(void)
 {
     T_LINKCB *current_argument = refal.previous_argument->next;
@@ -226,8 +268,7 @@ static void real_path_(void)
         refal.upshot = 2;
         return;
     }
-#if defined REFALAB_POSIX || defined REFALAB_APPLE
-    char *real_path_result = realpath(file_name, NULL);
+    char *real_path_result = resolve_path(file_name);
     if (real_path_result == NULL)
     {
         refal.previous_argument->info.codef = &refalab_null;
@@ -242,9 +283,6 @@ static void real_path_(void)
         transplantation(refal.previous_result, refal.next_result, last_result_argument->next);
     }
     free(real_path_result);
-#else
-    transplantation(refal.previous_result, refal.previous_argument, refal.next_argument);
-#endif
     return;
 }
 char real_path_0[] = {Z1 'R', 'E', 'A', 'L', '_', 'P', 'A', 'T', 'H', (char)9};
