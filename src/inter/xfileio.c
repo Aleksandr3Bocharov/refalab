@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-20
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xfileio.c  ----------
@@ -26,6 +26,10 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <errno.h>
+#if !defined REFALAB_POSIX && !defined REFALAB_APPLE
+#define WIN32_LEAN_AND_MEAN // Windows: GetFileAttributesEx for the time of a file with more than a second of precision
+#include <windows.h>
+#endif
 #include "refalab.h"
 #include "interface.h"
 
@@ -1270,8 +1274,9 @@ G_L_B uint8_t refalab_exist_dir = '\122';
 void (*exist_dir_1)(void) = exist_dir_;
 
 // File_MTime: <File_MTime e.File> - the time of the last modification of the regular file as two macrodigits:
-// the seconds since 1970-01-01 00:00:00 UTC and the nanoseconds (0 where the system gives only seconds, as on
-// Windows). Two times are compared by the seconds, then by the nanoseconds. NULL when the path does not exist
+// the seconds since 1970-01-01 00:00:00 UTC and the nanoseconds (on Windows the time has the unit of 100 ns, and
+// stat gives only seconds, so the function takes the time of the file from GetFileAttributesEx). Two times are
+// compared by the seconds, then by the nanoseconds. NULL when the path does not exist
 // or is not a regular file.
 static void file_mtime_(void)
 {
@@ -1296,6 +1301,20 @@ static void file_mtime_(void)
     nanoseconds = (uint32_t)state_file_buffer.st_mtim.tv_nsec;
 #elif defined REFALAB_APPLE
     nanoseconds = (uint32_t)state_file_buffer.st_mtimespec.tv_nsec; // Apple has no st_mtim
+#else
+    WIN32_FILE_ATTRIBUTE_DATA attributes;
+    if (GetFileAttributesExA(file_name, GetFileExInfoStandard, &attributes))
+    {
+        // 100 ns since 1601-01-01 00:00:00 UTC; 116444736000000000 of them are before 1970-01-01
+        uint64_t ticks = ((uint64_t)attributes.ftLastWriteTime.dwHighDateTime << 32) |
+                         attributes.ftLastWriteTime.dwLowDateTime;
+        if (ticks >= 116444736000000000ULL)
+        {
+            ticks -= 116444736000000000ULL;
+            seconds = (uint32_t)(ticks / 10000000ULL);
+            nanoseconds = (uint32_t)(ticks % 10000000ULL) * 100U;
+        }
+    }
 #endif
     // The result takes two cells: the cell of the function and the first cell of the file name (not empty here).
     T_LINKCB *function_cell = refal.previous_argument;

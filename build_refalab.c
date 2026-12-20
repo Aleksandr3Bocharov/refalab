@@ -50,7 +50,7 @@
 // refalabb (in the debug variant: refalabb --debug), gives it tests/<name>/input.txt (if there is no such file, the
 // program has no input) and compares its output (stdout) with tests/<name>/expected.txt. Nothing else is compared: the
 // exit code is always 0 and the trace of the debug variant (stderr) has the addresses. What is not compared:
-//     - the lines of the builder (up to date ...) at the beginning;
+//     - the lines of the builder (refalabc, clang, link, up to date) at the beginning;
 //     - the lines Elapsed time = ...;
 //     - in the debug variant, the report of the debugger (from the text Concretization is executed to the end).
 // The filtered output of the run is in build/test/<variant>/<target>/<name>.actual: after a check by eye it can be copied
@@ -1609,8 +1609,10 @@ static void uninstall(void)
 // The report of the debugger that the debug variant prints to stdout at the normal end of a program
 #define DEBUGGER_REPORT "Concretization is executed"
 
-// The line that the builder prints before the program runs and the line with the time (it is not the same twice)
-#define BUILDER_LINE "  up to date "
+// The lines that the builder prints before the program runs (a module is compiled, the program is linked, it is up to
+// date: which of them depends on the state of the build, so all of them are skipped) and the line with the time (it is
+// not the same twice)
+static const char *const builder_lines[] = {"  refalabc  ", "  clang     ", "  link      ", "  up to date "};
 #define TIME_LINE "Elapsed time = "
 
 // The path build/test/<variant>/<target>/<sub>
@@ -1671,10 +1673,14 @@ static char *filter_output(const char *text, int debug)
         const char *nl = memchr(p, '\n', (size_t)(end - p));
         size_t len = nl != NULL ? (size_t)(nl - p) + 1 : (size_t)(end - p);
         int drop = 0;
-        if (leading && strncmp(p, BUILDER_LINE, strlen(BUILDER_LINE)) == 0)
-            drop = 1;
-        else
-            leading = 0;
+        if (leading)
+        {
+            for (size_t k = 0; k < sizeof builder_lines / sizeof builder_lines[0]; k++)
+                if (strncmp(p, builder_lines[k], strlen(builder_lines[k])) == 0)
+                    drop = 1;
+            if (!drop)
+                leading = 0;
+        }
         if (strncmp(p, TIME_LINE, strlen(TIME_LINE)) == 0)
             drop = 1;
         if (!drop)

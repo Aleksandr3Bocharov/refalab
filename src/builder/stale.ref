@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-14
+// 2026-12-20
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the stamps and the times of the files: is a file out of date?
@@ -97,8 +97,8 @@ $FUNC DropFile2
 // The times of the files: is a target out of date?
 // <Stale (e.Target) (e.Dependency1) (e.Dependency2) ...> is True when the target does not exist or one of the
 // dependencies does not exist or is not older than the target, otherwise False. The time of a file is the result of
-// File_MTime (the seconds and the nanoseconds; on Windows the nanoseconds are 0), and "not older" is used, so a change
-// within the same second on such a system is never missed.
+// File_MTime (the seconds and the nanoseconds; on Windows in units of 100 ns), and "not older" is used, so a change
+// within the same time on a system with a coarse time of files is never missed.
 $FUNC Stale
 {
     (e.T) e.D = <Stale1 <File_MTime e.T> (e.D)>;
