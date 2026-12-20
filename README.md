@@ -53,7 +53,7 @@ git clone https://github.com/Aleksandr3Bocharov/refalab.git
 cd refalab
 ```
 
-Соберите и установите РефалАБ-систему.
+Соберите, установите и проверьте тестами РефалАБ-систему.
 
 **Linux:**
 
@@ -61,6 +61,7 @@ cd refalab
 clang -DREFALAB_POSIX build_refalab.c -o build_refalab_posix
 ./build_refalab_posix
 sudo ./build_refalab_posix install
+./build_refalab_posix test
 ```
 
 **macOS:**
@@ -69,6 +70,7 @@ sudo ./build_refalab_posix install
 clang -DREFALAB_APPLE build_refalab.c -o build_refalab_apple
 ./build_refalab_apple
 sudo ./build_refalab_apple install
+./build_refalab_apple test
 ```
 
 **Windows:**
@@ -77,9 +79,11 @@ sudo ./build_refalab_apple install
 clang build_refalab.c -o build_refalab_windows.exe
 build_refalab_windows
 build_refalab_windows install
+build_refalab_windows test
 ```
 
-Скомпилируйте и запустите пример (в Windows после `install` откройте новое окно командной строки):
+Скомпилируйте и запустите пример (в Windows после `install` откройте новое окно командной строки; `refalabb` запускается
+из любой папки по имени, если папка `bin` установки есть в `PATH`, иначе - по полному пути):
 
 ```sh
 refalabb tests/hello --run          # со статической библиотекой РефалАБ
