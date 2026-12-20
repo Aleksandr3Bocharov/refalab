@@ -1,0 +1,19 @@
+-'1000' : -1000
+'0' : 0
+'1' : 1
+-'1' : -1
+'1' : 1
+'1000000000' : 1000000000
+'4294967295' : 4294967295
+'255' : 255
+0:0
+0:0
+1:1
+1:1
+-01:-01
+0x1:0x1
+Recognition impossible
+Completed steps number = 45
+View field:
+     < PROUT< SYMB 4294967295>>< NUMB'+'>< NUMB'-'>< NUMB'4294967296'>< NUMB'-4294967296'>< SYMB 10'+'>< SYMB 10'-'>< SYMB 10 1 0>< SYMB 10'-'1 0>
+List memory count = 500 (14000 bytes)

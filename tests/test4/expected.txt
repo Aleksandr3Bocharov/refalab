@@ -1,0 +1,24 @@
+ symbol-&em'EM3'
+ symbol-1234p='PUS'
+ symbol-l7=l
+ symbol-l7=7
+ symbol-l7=l
+  symbol =a
+  symbol =s
+  symbol =0
+ symbol-1234p=1
+  symbol =a
+ symbol-1234p=4
+ symbol-1234p=3
+ symbol-1234p=2
+ length,lengthw: whod='0''1'345678  wyh='8''0''1'345678  wyh-w='8''0''1'345678
+ length,lengthw: whod=('0''1')345678  wyh='10'('0''1')345678  wyh-w='7'('0''1')345678
+FIRST', whod='3'1234567  wyh='('123')'4567'
+LAST', whod='3'123456  wyh=123'('456')
+FIRST', whod='1 2'  wyh='(2)
+LAST', whod='3 1 2 3'567  wyh='1 2 3('567')
+Recognition impossible
+Completed steps number = 55
+View field:
+     < PROUTM FIRST', whod=123  wyh='< FIRST'123'>>< PRLA'123'>
+List memory count = 500 (14000 bytes)

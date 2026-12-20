@@ -1,0 +1,83 @@
+ADD': in='(1)2'  out='3
+ADD': in='()2'  out='2
+ADD': in='(1)'  out='1
+ADD': in='(1)'-'2'  out=-'1
+SUB': in='(1)2'  out=-'1
+SUB': in='()2'  out=-'2
+SUB': in='(1)'  out='1
+SUB': in='(1)'-'2'  out='3
+MUL': in='('-'126)'  out='0
+MUL': in='()2'  out='0
+MUL': in='('-'126)2'  out=-'252
+MUL': in='(16777216)64'  out='1073741824
+MUL': in='('-'2)'-'2'  out='4
+MUL': in='(4294967295)'-'1'  out=-'4294967295
+MUL': in='('-'16777216)'-'512'  out='2 0
+DR': in='(5)3'  out='1(2)
+DR': in='(5)'-'3'  out=-'1(2)
+DR': in='('-'5)3'  out=-'1('-'2)
+DR': in='('-'5)'-'3'  out='1('-'2)
+DR': in='(5)33'  out='0(5)
+DR': in='(5)'-'33'  out='0(5)
+DR': in='('-'5)33'  out='0('-'5)
+DR': in='('-'5)'-'33'  out='0('-'5)
+DIV': in='(5)3'  out='1
+DIV': in='(5)'-'3'  out=-'1
+DIV': in='('-'5)3'  out=-'1
+DIV': in='('-'5)'-'3'  out='1
+DIV': in='(5)33'  out='0
+DIV': in='(5)'-'33'  out='0
+DIV': in='('-'5)33'  out='0
+DIV': in='('-'5)'-'33'  out='0
+MOD': in='(5)3'  out='2
+MOD': in='(5)'-'3'  out='2
+MOD': in='('-'5)3'  out=-'2
+MOD': in='('-'5)'-'3'  out=-'2
+MOD': in='(5)33'  out='5
+MOD': in='(5)'-'33'  out='5
+MOD': in='('-'5)33'  out=-'5
+MOD': in='('-'5)'-'33'  out=-'5
+ADDN': in='(1)2'  out='3
+ADDN': in='()2'  out='2
+ADDN': in='(1)'  out='1
+ADDN': in='(1)'-'2'  out=-'1
+SUBN': in='(1)2'  out=-'1
+SUBN': in='()2'  out=-'2
+SUBN': in='(1)'  out='1
+SUBN': in='(1)'-'2'  out='3
+MULN': in='('-'126)'  out='
+MULN': in='()2'  out='
+MULN': in='('-'126)2'  out=-'252
+MULN': in='(16777216)64'  out='1073741824
+MULN': in='('-'2)'-'2'  out='4
+MULN': in='(4294967295)'-'1'  out=-'4294967295
+MULN': in='('-'16777216)'-'512'  out='2 0
+DRN': in='(5)3'  out='1(2)
+DRN': in='(5)'-'3'  out=-'1(2)
+DRN': in='('-'5)3'  out=-'1('-'2)
+DRN': in='('-'5)'-'3'  out='1('-'2)
+DRN': in='(5)33'  out='(5)
+DRN': in='(5)'-'33'  out='(5)
+DRN': in='('-'5)33'  out='('-'5)
+DRN': in='('-'5)'-'33'  out='('-'5)
+DIVN': in='(5)3'  out='1
+DIVN': in='(5)'-'3'  out=-'1
+DIVN': in='('-'5)3'  out=-'1
+DIVN': in='('-'5)'-'3'  out='1
+DIVN': in='(5)33'  out='
+DIVN': in='(5)'-'33'  out='
+DIVN': in='('-'5)33'  out='
+DIVN': in='('-'5)'-'33'  out='
+MODN': in='(5)3'  out='2
+MODN': in='(5)'-'3'  out='2
+MODN': in='('-'5)3'  out=-'2
+MODN': in='('-'5)'-'3'  out=-'2
+MODN': in='(5)33'  out='5
+MODN': in='(5)'-'33'  out='5
+MODN': in='('-'5)33'  out=-'5
+MODN': in='('-'5)'-'33'  out=-'5
+Recognition impossible
+Completed steps number = 318
+View field:
+     < PROUTM ADD': in='('+')2'  out='< ADD('+')2>>< PRAD(2)'-'>< PRDR(1)0>< PRDR(1 2 3 4)0 0>< PRDL(1)>< PRMD(1 2 3 4)>< PRDRN(1)0>< PRDRN(1 2 3 4)0 0>< PRDLN(1)>< PRMDN(1 2 3 4)>< F4>
+List memory count = 500 (14000 bytes)

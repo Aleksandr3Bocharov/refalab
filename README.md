@@ -176,14 +176,22 @@ hello/
 **2. Вручную, без переменных окружения.** Вызовите `refalabc` и `clang` с явными путями и опциями
 (см. [раздел 4](docs/R_4.md) руководства).
 
-**Проверка сборки.** Запустите тесты `hello`, `fact`, `test0`…`test5` из папки [tests](tests):
+**Проверка сборки.** Запустите тесты `hello`, `fact`, `test0`…`test5` из папки [tests](tests) командой `test`
+программы сборки (в корне РефалАБ; `test all` проверяет и режим отладки):
+
+```sh
+./build_refalab_posix test
+```
+
+> [!NOTE]
+> В Windows: `build_refalab_windows test`, в macOS: `./build_refalab_apple test`.
+
+Тест пройден, если вывод программы совпал с файлом `tests/<имя>/expected.txt` (для `fact` на ввод подается `tests/fact/input.txt`).
+Любой тест можно запустить и вручную:
 
 ```sh
 refalabb tests/test0 --run
 ```
-
-> [!NOTE]
-> В Windows: `refalabb tests\test0 --run`.
 
 > [!TIP]
 > Завершающие сообщения `Recognition impossible` в `test1`, `test4` и `test5` — штатные: в этих тестах проверяется неотождествление. Для `fact` нужно вводить целые числа; `0` или пустая строка — выход.

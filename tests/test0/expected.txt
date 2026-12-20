@@ -1,0 +1,45 @@
+0'4294967295'0
+ str 1
+ str 2
+ str 3
+MUL', whod='(126)2'  wyh='252
+MUL', whod='(16777216)64'  wyh='1073741824
+MUL', whod='(4294967295)1'  wyh='4294967295
+MUL', whod='(16777216)512'  wyh='2 0
+DIV', whod='(65536)4'  wyh='16384
+DIV', whod='(65536)777'  wyh='84
+P1', whod='4'  wyh='5
+P1', whod='65536'  wyh='65537
+P1', whod='128'  wyh='129
+ length,lengthw: whod='0''1'345678  wyh='8''0''1'345678  wyh-w='8''0''1'345678
+ length,lengthw: whod=('0''1')345678  wyh='10'('0''1')345678  wyh-w='7'('0''1')345678
+FIRST', whod='3'1234567  wyh='('123')'4567'
+LAST', whod='3'123456  wyh=123'('456')
+FIRST', whod='1 2'  wyh='(2)
+LAST', whod='3 1 2 3'567  wyh='1 2 3('567')
+NUMB', whod=125  wyh='125
+NUMB', whod=76666  wyh='76666
+NUMB', whod=4294967295  wyh='4294967295
+NUMB', whod=-45  wyh=-'45
+SYMB', whod='10 5678'  wyh=5678'
+SYMB', whod='10 4294967295'  wyh=4294967295'
+ADD', whod='(128)456'  wyh='584
+ADD', whod='(4294967295)2'  wyh='1
+M1', whod='3'  wyh='2
+M1', whod='128'  wyh='127
+M1', whod='4294967295'  wyh='4294967294
+SUB', whod='(4294967295)2'  wyh='4294967293
+SUB', whod='(2)456'  wyh=-'454
+ symbol-&em'EM3'
+ symbol-b='PUS'
+ symbol-l=l
+ symbol-l=7
+ symbol-l=l
+  symbol=a
+  symbol=s
+  symbol=0
+ symbol-b=1
+  symbol=a
+ symbol-b=4
+ symbol-b=3
+ symbol-b=2

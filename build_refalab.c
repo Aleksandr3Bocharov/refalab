@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-18
+// 2026-12-20
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -18,7 +18,8 @@
 //     rebuild [all]  remove all that was built for the target, then build
 //     install [all]  install the release variant (all: both variants); nothing is built
 //     uninstall      remove the installation
-//     clean          remove build/, bin/, lib/ and include/
+//     test [all]     run the tests of tests/ with the installed refalabb (all: both variants)
+//     clean          remove build/, bin/, lib/ and include/, and build/ and bin/ of the tests
 //     help           print the usage (also: -h, --help)
 //
 // Directories. <target> is the target of clang, for example x86_64-pc-linux-gnu; each target has its own files.
@@ -44,6 +45,16 @@
 // the directories of PATH holds it), the files are replaced one by one, the files in use are put aside as *.old. Only a directory that is an
 // installation of RefalAB is replaced or removed: it has the file .refalab (written first by install and removed
 // last) or bin/refalabc. Another directory is never touched. install warns if the build is out of date.
+//
+// Tests. Each folder of tests/ with refalab.prj is a RefalAB program. test builds and runs it with the installed
+// refalabb (in the debug variant: refalabb --debug), gives it tests/<name>/input.txt (if there is no such file, the
+// program has no input) and compares its output (stdout) with tests/<name>/expected.txt. Nothing else is compared: the
+// exit code is always 0 and the trace of the debug variant (stderr) has the addresses. What is not compared:
+//     - the lines of the builder (up to date ...) at the beginning;
+//     - the lines Elapsed time = ...;
+//     - in the debug variant, the report of the debugger (from the text Concretization is executed to the end).
+// The filtered output of the run is in build/test/<variant>/<target>/<name>.actual: after a check by eye it can be copied
+// to tests/<name>/expected.txt. test warns if the build or the installation is out of date.
 //
 // Files and directories are handled by C code, because cmd.exe has no mkdir -p, cp and rm.
 //////////////////////////////////////////////////////////////////////////////
@@ -646,7 +657,12 @@ static void remove_artifacts(void)
         remove_tree(path);
         snprintf(path, sizeof path, "build/%s", variants[i].name);
         (void)RMDIR(path); // only if it is empty
+        snprintf(path, sizeof path, "build/test/%s/%s", variants[i].name, target_dir); // the results of the command test
+        remove_tree(path);
+        snprintf(path, sizeof path, "build/test/%s", variants[i].name);
+        (void)RMDIR(path);
     }
+    (void)RMDIR("build/test");
     for (int i = 0; i < 3; i++)
     {
         snprintf(path, sizeof path, "%s/%s", out[i], target_dir);
@@ -1580,6 +1596,292 @@ static void uninstall(void)
         printf("RefalAB is not installed.\n");
 }
 
+//////////////////////////////////////////////////////////////////////////////
+// The command test
+//////////////////////////////////////////////////////////////////////////////
+
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+#define NULL_DEVICE "NUL"
+#else
+#define NULL_DEVICE "/dev/null"
+#endif
+
+// The report of the debugger that the debug variant prints to stdout at the normal end of a program
+#define DEBUGGER_REPORT "Concretization is executed"
+
+// The line that the builder prints before the program runs and the line with the time (it is not the same twice)
+#define BUILDER_LINE "  up to date "
+#define TIME_LINE "Elapsed time = "
+
+// The path build/test/<variant>/<target>/<sub>
+static void test_path(char *path, size_t size, const variant_t *v, const char *sub)
+{
+    snprintf(path, size, "build/test/%s/%s/%s", v->name, target_dir, sub);
+}
+
+// Execute a command with the shell and return its status. On Windows the slashes are replaced with backslashes (as in
+// run_log) and the command is in one more pair of quotes: cmd.exe removes the first and the last quote of it.
+static int shell(const char *command)
+{
+    char cmd[CMD_SIZE];
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    snprintf(cmd, sizeof cmd, "\"%s\"", command);
+    for (char *p = cmd; *p != '\0'; p++)
+        if (*p == '/')
+            *p = '\\';
+#else
+    snprintf(cmd, sizeof cmd, "%s", command);
+#endif
+    fflush(stdout);
+    return system(cmd);
+}
+
+// The contents of a text file without the carriage returns (Windows ends the lines with CR LF); NULL if there is no file
+static char *read_text(const char *path)
+{
+    char *text = read_file(path, NULL);
+    if (text == NULL)
+        return NULL;
+    char *w = text;
+    for (const char *r = text; *r != '\0'; r++)
+        if (*r != '\r')
+            *w++ = *r;
+    *w = '\0';
+    return text;
+}
+
+// Remove from the output of a program what is not compared (see the beginning of the file); a new string
+static char *filter_output(const char *text, int debug)
+{
+    size_t n = strlen(text);
+    char *out = malloc(n + 1);
+    if (out == NULL)
+        fail("out of memory", "test");
+    char *w = out;
+    const char *end = text + n;
+    if (debug)
+    {
+        const char *report = strstr(text, DEBUGGER_REPORT);
+        if (report != NULL)
+            end = report;
+    }
+    int leading = 1; // the builder lines are only at the beginning
+    for (const char *p = text; p < end;)
+    {
+        const char *nl = memchr(p, '\n', (size_t)(end - p));
+        size_t len = nl != NULL ? (size_t)(nl - p) + 1 : (size_t)(end - p);
+        int drop = 0;
+        if (leading && strncmp(p, BUILDER_LINE, strlen(BUILDER_LINE)) == 0)
+            drop = 1;
+        else
+            leading = 0;
+        if (strncmp(p, TIME_LINE, strlen(TIME_LINE)) == 0)
+            drop = 1;
+        if (!drop)
+        {
+            memcpy(w, p, len);
+            w += len;
+        }
+        p += len;
+    }
+    *w = '\0';
+    return out;
+}
+
+// Write the text to a file
+static void write_text(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+    if (f == NULL || fputs(text, f) == EOF || fclose(f) != 0)
+        fail("cannot write the file", path);
+}
+
+// Print the first line where the texts differ
+static void print_difference(const char *expected, const char *actual)
+{
+    size_t i = 0;
+    int line = 1;
+    size_t start = 0; // the beginning of the line of the first difference
+    while (expected[i] != '\0' && expected[i] == actual[i])
+    {
+        if (expected[i] == '\n')
+        {
+            line++;
+            start = i + 1;
+        }
+        i++;
+    }
+    const char *e = expected + start, *a = actual + start;
+    size_t el = strcspn(e, "\n"), al = strcspn(a, "\n");
+    printf("      the first difference is in the line %d\n", line);
+    printf("      expected: %.*s%s\n", (int)el, e, e[el] == '\0' ? " <end of the text>" : "");
+    printf("      actual:   %.*s%s\n", (int)al, a, a[al] == '\0' ? " <end of the text>" : "");
+}
+
+// Print the beginning of a text file (the log of a failed build)
+static void print_head(const char *path, int max_lines)
+{
+    FILE *f = fopen(path, "r");
+    char line[1024];
+    for (int i = 0; f != NULL && i < max_lines && fgets(line, sizeof line, f) != NULL; i++)
+        printf("      %s", line);
+    if (f != NULL)
+        fclose(f);
+}
+
+// Run one test in one variant; 1 if it is passed
+static int run_test(const char *refalabb, const char *name, const variant_t *v)
+{
+    char cmd[CMD_SIZE], sub[300], log[512], raw[512], err[512], actual_path[512], expected_path[512], input_path[512];
+    const char *mode = v->suffix[0] != '\0' ? " --debug" : "";
+    snprintf(sub, sizeof sub, "%s.log", name);
+    test_path(log, sizeof log, v, sub);
+    snprintf(sub, sizeof sub, "%s.out", name);
+    test_path(raw, sizeof raw, v, sub);
+    snprintf(sub, sizeof sub, "%s.err", name);
+    test_path(err, sizeof err, v, sub);
+    snprintf(sub, sizeof sub, "%s.actual", name);
+    test_path(actual_path, sizeof actual_path, v, sub);
+    snprintf(expected_path, sizeof expected_path, "tests/%s/expected.txt", name);
+    snprintf(input_path, sizeof input_path, "tests/%s/input.txt", name);
+
+    printf("  %-10s", name);
+    snprintf(cmd, sizeof cmd, "\"%s\"%s \"tests/%s\" > \"%s\" 2>&1", refalabb, mode, name, log);
+    if (shell(cmd) != 0)
+    {
+        printf("FAILED: the program is not built\n");
+        print_head(log, 20);
+        return 0;
+    }
+    // the program has the input of the file or no input at all, so that it never waits for the keyboard
+    snprintf(cmd, sizeof cmd, "\"%s\"%s \"tests/%s\" --run < \"%s\" > \"%s\" 2> \"%s\"", refalabb, mode, name,
+             mtime(input_path) != 0 ? input_path : NULL_DEVICE, raw, err);
+    int status = shell(cmd);
+    char *text = read_text(raw);
+    if (text == NULL)
+    {
+        printf("FAILED: no output of the program\n");
+        return 0;
+    }
+    char *actual = filter_output(text, v->suffix[0] != '\0');
+    free(text);
+    write_text(actual_path, actual);
+    if (status != 0)
+    {
+        printf("FAILED: the program ended with an error\n");
+        printf("      the output is in %s, the messages are in %s\n", actual_path, err);
+        free(actual);
+        return 0;
+    }
+    char *expected = read_text(expected_path);
+    int ok = 0;
+    if (expected == NULL)
+    {
+        printf("FAILED: there is no file %s\n", expected_path);
+        printf("      the output is in %s\n", actual_path);
+    }
+    else if (strcmp(expected, actual) != 0)
+    {
+        printf("FAILED: the output differs from %s\n", expected_path);
+        print_difference(expected, actual);
+        printf("      the output is in %s\n", actual_path);
+    }
+    else
+    {
+        printf("ok\n");
+        ok = 1;
+        remove(log);
+        remove(raw);
+        remove(err);
+        remove(actual_path);
+    }
+    free(expected);
+    free(actual);
+    return ok;
+}
+
+// test [all]: the tests of the folder tests with the installed refalabb; returns the exit code
+static int test(int last)
+{
+    char dir[512], refalabb[600], path[900], *names[MAX_FILES];
+    int missing = 0, older = 0, n = 0, failed = 0, passed = 0;
+    detect_clang();
+    install_dir(dir, sizeof dir);
+    list_install(last);
+    for (int i = 0; i < nitems; i++)
+    {
+        snprintf(path, sizeof path, "%s/%s", dir, items[i].to);
+        if (mtime(path) == 0)
+        {
+            fprintf(stderr, "not installed: %s\n", path);
+            missing = 1;
+        }
+        else if (mtime(items[i].from) > mtime(path))
+            older = 1;
+    }
+    if (missing)
+        fail("the system is not installed, first run", last ? SELF " install all" : SELF " install");
+    snprintf(refalabb, sizeof refalabb, "%s/bin/refalabb" EXE, dir);
+    check_up_to_date(last);
+    if (older)
+        fprintf(stderr, "warning: the installation is older than the build, run %s\n", last ? SELF " install all" : SELF " install");
+
+    DIR *d = opendir("tests");
+    if (d == NULL)
+        fail("cannot open the directory (run it from the root of RefalAB)", "tests");
+    for (struct dirent *e = readdir(d); e != NULL; e = readdir(d))
+    {
+        snprintf(path, sizeof path, "tests/%s/refalab.prj", e->d_name);
+        if (e->d_name[0] != '.' && mtime(path) != 0 && n < MAX_FILES)
+            names[n++] = strdup(e->d_name);
+    }
+    closedir(d);
+    if (n == 0)
+        fail("there are no tests", "tests");
+    qsort(names, (size_t)n, sizeof(char *), cmp_names);
+
+    for (int i = 0; i <= last; i++)
+    {
+        test_path(path, sizeof path, &variants[i], "");
+        path[strlen(path) - 1] = '\0'; // drop the last '/'
+        remove_tree(path);
+        make_dir(path);
+        printf("=== Testing the %s variant ===\n", variants[i].name);
+        for (int j = 0; j < n; j++)
+        {
+            if (run_test(refalabb, names[j], &variants[i]))
+                passed++;
+            else
+                failed++;
+        }
+    }
+    free_names(names, n);
+    printf("=======================================================\n");
+    printf(" Tests: %d passed, %d failed\n", passed, failed);
+    printf("=======================================================\n");
+    return failed > 0 ? 1 : 0;
+}
+
+// The command clean: the folders build and bin that refalabb leaves in the folders of the tests
+static void remove_test_builds(void)
+{
+    char path[900];
+    DIR *d = opendir("tests");
+    if (d == NULL)
+        return;
+    for (struct dirent *e = readdir(d); e != NULL; e = readdir(d))
+    {
+        snprintf(path, sizeof path, "tests/%s/refalab.prj", e->d_name);
+        if (e->d_name[0] == '.' || mtime(path) == 0)
+            continue;
+        snprintf(path, sizeof path, "tests/%s/build", e->d_name);
+        remove_tree(path);
+        snprintf(path, sizeof path, "tests/%s/bin", e->d_name);
+        remove_tree(path);
+    }
+    closedir(d);
+}
+
 static void usage(FILE *f)
 {
     fprintf(f, "usage: " SELF " [command]\n"
@@ -1588,7 +1890,8 @@ static void usage(FILE *f)
                "  rebuild [all]  remove all that was built (both variants), then build\n"
                "  install [all]  install the built release variant (all: also the debug one)\n"
                "  uninstall      remove the installation\n"
-               "  clean          remove build, bin, lib and include\n"
+               "  test [all]     run the tests with the installed refalabb (all: also the debug variant)\n"
+               "  clean          remove build, bin, lib and include (also build and bin of the tests)\n"
                "  help           print this text (also: -h, --help)\n");
 }
 
@@ -1616,6 +1919,8 @@ int main(int argc, char *argv[])
         uninstall();
         return 0;
     }
+    if (argc > 1 && strcmp(argv[1], "test") == 0 && !rebuild && (argc == 2 || (argc == 3 && strcmp(argv[2], "all") == 0)))
+        return test(argc == 3);
     if (argc > 2)
     {
         usage(stderr);
@@ -1635,6 +1940,7 @@ int main(int argc, char *argv[])
             remove_tree("bin");
             remove_tree("lib");
             remove_tree("include");
+            remove_test_builds();
             return 0;
         }
         else if (strcmp(argv[1], "all") == 0)

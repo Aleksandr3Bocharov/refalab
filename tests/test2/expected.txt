@@ -1,0 +1,8 @@
+ eto prout
+ eto PROUT
+ str 1
+ str 2
+ str 3
+'FEOF'
+ d.b. ffff: FFFF
+werno
