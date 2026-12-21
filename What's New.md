@@ -21,6 +21,8 @@ Windows: `-Wl,-Bstatic -pthread` больше не используется дл
 
 В разделе 4 руководства убрано утверждение, что для исполнения РефалАБ-программ не нужны LLVM Mingw-w64 и clang: программе с динамической библиотекой (по умолчанию) нужны DLL (в Windows - `refalabdll.dll` и DLL MinGW: обязательно `libwinpthread-1.dll` и другие, какие именно - зависит от MinGW), со статической - никакие.
 
+Windows, 32-разрядная сборка: исправлена ошибка `call to undeclared function 'GetFinalPathNameByHandleA'` в `src/inter/xsystem.c`. Заголовки MinGW для 32-разрядной цели могут по умолчанию относиться к более старой версии Windows, где эта функция не объявлена. Теперь перед заголовками задается `_WIN32_WINNT` не ниже `0x0600` (Windows Vista), как требует функция `Real_Path`.
+
 **20-12-2026**
 
 Команда `build_refalab clean` удаляет и папки `build` и `bin` тестов (их создает `refalabb`).

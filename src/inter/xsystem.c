@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-18
+// 2026-12-21
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
@@ -8,6 +8,13 @@
 //           Change_dir, Get_current_dir,
 //           Real_Path, Step
 //-------------------------------------
+
+// Windows: GetFinalPathNameByHandle (Real_Path) needs Windows Vista or later. The headers of MinGW for a 32-bit target
+// may be for an older Windows by default, so the version is set before the first header (and raised if it is lower).
+#if !defined _WIN32_WINNT || _WIN32_WINNT < 0x0600
+#undef _WIN32_WINNT
+#define _WIN32_WINNT 0x0600
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
