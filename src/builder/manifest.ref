@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-16
+// 2026-12-21
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the manifest of the program: the tree, its check and its entries.
@@ -39,11 +39,13 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 // even after =, unless the word Plain is the next atom after =: (CFlags = Plain '-Wall' '-O2'). Plain is for a module that
 // does not use RefalAB; it is allowed only after = in CFlags and LLFlags. The last entry with = decides: Plain stays
 // until another entry with = (without Plain) replaces it; the entries that add options do not change it.
-// The sections (Posix ...), (Apple ...), (Windows ...), (Release ...) and (Debug ...) contain entries, which are used only on this platform
-// or in this mode; they may be nested one in another and may be in a module:
+// The sections (Posix ...), (Apple ...), (Windows ...), (Release ...), (Debug ...), (Static ...) and (Dynamic ...) contain entries,
+// which are used only on this platform, in this mode or with this library of RefalAB (the option --static of refalabb: Static is
+// the static library, Dynamic is the dynamic one, the default); they may be nested one in another and may be in a module:
 //     (Libs 'raylib' 'm')
 //     (Windows (Libs 'opengl32' 'gdi32' 'winmm') (LibDirs 'F:\\raylib\\lib'))
 //     (Debug (CFlags '-fsanitize=address') (LFlags '-fsanitize=address'))
+//     (Windows (Static (LFlags '-Wl,-Bstatic' '-lraylib' '-Wl,-Bdynamic')) (Dynamic (Libs 'raylibdll')))
 // The entry (Module 'file' entries ...) has the options of one module ('file' is a name with the extension: 'gui.c' or 'util.ref'
 // from Modules or CModules): CFlags and IncludeDirs for a module in C, LLFlags for a RefalAB module.
 //     (Module 'gui.c' (CFlags = Plain '-Wall' '-O3') (Windows (CFlags '-DWIN_GUI')))
@@ -243,6 +245,8 @@ $FUNC Section
     'windows' = True;
     'release' = True;
     'debug' = True;
+    'static' = True;
+    'dynamic' = True;
     e.K = False;
 }
 
@@ -277,7 +281,7 @@ $FUNC Unplaced
     (s.L s.C e.A) e.R = (e.A) <Unplaced e.R>;
 }
 
-// Is the key a section of this platform and mode: True or False; NONE if it is not a section.
+// Is the key a section of this platform, mode and library of RefalAB (Static or Dynamic): True or False; NONE if it is not a section.
 $FUNC Cond
 {
     'posix' = <Same POSIX <Platform>>;
@@ -285,6 +289,8 @@ $FUNC Cond
     'windows' = <Same WINDOWS <Platform>>;
     'release' = <Same RELEASE <Cp 'mode'>>;
     'debug' = <Same DEBUG <Cp 'mode'>>;
+    'static' = <Same OFF <Cp 'dll'>>;
+    'dynamic' = <Same ON <Cp 'dll'>>;
     e.K = NONE;
 }
 
@@ -305,7 +311,7 @@ $FUNC Atoms
     (e.K) (ATOM s.L s.C e.A) e.R = (s.L s.C e.A) <Atoms (e.K) e.R>;
     (e.K) (KEY s.L s.C e.W) e.R = <BareWord (s.L s.C) (e.K) (e.W) <Lower e.W>> <Atoms (e.K) e.R>;
     (e.K) (ENTRY s.L s.C e.X) e.R =
-        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug and the entry Module can'>;
+        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug, Static, Dynamic and the entry Module can'>;
 }
 
 // (Module file e.Entries): the entries of one module.
