@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-16
+// 2026-12-21
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the options of the compilers and of the linker.
@@ -67,7 +67,7 @@ $FUNC PlatformDefine
 }
 
 // The arguments of the linker (a term for each one): the initiator (standard or debugger), the library of the mode
-// (static or, with the option --dll, dynamic) and the platform options.
+// (dynamic by default, static with the option --static) and the platform options.
 $FUNC LinkFlags
 {
     s.K =
@@ -77,7 +77,7 @@ $FUNC LinkFlags
         <RunPath <Cp 'dll'> <Platform>>
         <NoCopy <Cp 'dll'> <Platform>>
         <Cp 'lopts'>
-        <LinkPlatform <Platform>>;
+        <LinkPlatform <Cp 'dll'> <Platform>>;
 }
 
 $FUNC DllTag
@@ -86,9 +86,10 @@ $FUNC DllTag
     ON = 'dll';
 }
 
-// On POSIX and Apple the program remembers where to look for the dynamic library (rpath): first its own directory
-// ($ORIGIN on POSIX, @loader_path on Apple), then lib of RefalAB. So a program given away with the library beside it
-// works, as on Windows. -Xlinker passes a path with commas as it is.
+// On POSIX and Apple the program remembers where to look for the dynamic library (rpath): first lib of RefalAB (the
+// directory of the installation), then its own directory ($ORIGIN on POSIX, @loader_path on Apple). So a program given
+// away with the library beside it works on a computer where RefalAB is not installed. -Xlinker passes a path with commas
+// as it is.
 // On Windows there is no rpath: refalabdll.dll is searched first in the directory of the program, then in PATH
 // (the directory bin of RefalAB must be there).
 $FUNC RunPath
@@ -101,8 +102,8 @@ $FUNC RunPath
 $FUNC RunPath1
 {
     e.Origin =
-        ('-Xlinker') ('-rpath') ('-Xlinker') (e.Origin)
-        ('-Xlinker') ('-rpath') ('-Xlinker') (<Path (<Root>) ('lib')>);
+        ('-Xlinker') ('-rpath') ('-Xlinker') (<Path (<Root>) ('lib')>)
+        ('-Xlinker') ('-rpath') ('-Xlinker') (e.Origin);
 }
 
 // ELF (POSIX): the labels of the library are declared as one byte, so a program that is not position independent
@@ -139,15 +140,18 @@ $FUNC Initiator
     DEBUGGER = 'refalab_debugger';
 }
 
-// The end of the command of the linker. On Windows (MinGW) -Wl,-Bstatic is before -pthread and the default libraries
-// of the compiler, so they, including the threads library (winpthread), are always linked statically, and the executable
-// file does not need their DLLs. The libraries before it are linked as on POSIX and Apple: a dynamic library if there is one,
+// The end of the command of the linker. It is only for the static library on Windows (MinGW): -Wl,-Bstatic is before
+// -pthread and the default libraries of the compiler, so they, including the threads library (winpthread), are linked
+// statically, and the executable file does not need their DLLs. With the dynamic library (the default) nothing is added:
+// the DLLs are used as usual. The libraries before it are linked as on POSIX and Apple: a dynamic library if there is one,
 // otherwise a static one; a library that must be static is written in LFlags between -Wl,-Bstatic and -Wl,-Bdynamic.
+// The argument s.Dynamic is ON (the dynamic library of RefalAB) or OFF (the static one).
 $FUNC LinkPlatform
 {
-    POSIX = ;
-    APPLE = ;
-    WINDOWS = ('-Wl,-Bstatic') ('-pthread');
+    ON s.P = ;
+    OFF POSIX = ;
+    OFF APPLE = ;
+    OFF WINDOWS = ('-Wl,-Bstatic') ('-pthread');
 }
 
 // ---------------------------------------------------------------------------

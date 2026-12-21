@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-20
+// 2026-12-21
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -897,9 +897,10 @@ static void build_dll(const variant_t *v)
         strncat(link, obj, sizeof link - strlen(link) - 1);
     }
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
-    // On MinGW clock_gettime is in the threads library (winpthread); it is linked into the DLL statically, so the DLL needs
-    // no other DLL of MinGW. On POSIX and Apple clock_gettime is in the C library, no other library is needed.
-    strncat(link, " -Wl,-Bstatic -pthread", sizeof link - strlen(link) - 1);
+    // On MinGW clock_gettime is in the threads library (winpthread); it is linked into the DLL dynamically (not with
+    // -Wl,-Bstatic), so the DLL needs libwinpthread-1.dll, like any program that is linked with the dynamic library.
+    // On POSIX and Apple clock_gettime is in the C library, no other library is needed.
+    strncat(link, " -pthread", sizeof link - strlen(link) - 1);
 #endif
     new_step(v, dll, link);
     if (strcmp(dll, implib) != 0)
@@ -1739,7 +1740,8 @@ static void print_head(const char *path, int max_lines)
 static int run_test(const char *refalabb, const char *name, const variant_t *v)
 {
     char cmd[CMD_SIZE], sub[300], log[512], raw[512], err[512], actual_path[512], expected_path[512], input_path[512];
-    const char *mode = v->suffix[0] != '\0' ? " --debug" : "";
+    // the tests are linked with the static library, so they depend on no DLL (neither of RefalAB nor of MinGW)
+    const char *mode = v->suffix[0] != '\0' ? " --static --debug" : " --static";
     snprintf(sub, sizeof sub, "%s.log", name);
     test_path(log, sizeof log, v, sub);
     snprintf(sub, sizeof sub, "%s.out", name);
