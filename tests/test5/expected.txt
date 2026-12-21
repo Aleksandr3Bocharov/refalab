@@ -16,4 +16,4 @@ Recognition impossible
 Completed steps number = 45
 View field:
      < PROUT< SYMB 4294967295>>< NUMB'+'>< NUMB'-'>< NUMB'4294967296'>< NUMB'-4294967296'>< SYMB 10'+'>< SYMB 10'-'>< SYMB 10 1 0>< SYMB 10'-'1 0>
-List memory count = 500 (14000 bytes)
+List memory count = 500 (? bytes)

@@ -21,4 +21,4 @@ Recognition impossible
 Completed steps number = 55
 View field:
      < PROUTM FIRST', whod=123  wyh='< FIRST'123'>>< PRLA'123'>
-List memory count = 500 (14000 bytes)
+List memory count = 500 (? bytes)

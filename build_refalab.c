@@ -52,6 +52,8 @@
 // exit code is always 0 and the trace of the debug variant (stderr) has the addresses. What is not compared:
 //     - the lines of the builder (refalabc, clang, link, up to date) at the beginning;
 //     - the lines Elapsed time = ...;
+//     - the number of bytes in the lines List memory count = N (M bytes): it depends on the size of a pointer (32 or 64 bits),
+//       so it is replaced by ? (the number of the links, N, is compared);
 //     - in the debug variant, the report of the debugger (from the text Concretization is executed to the end).
 // The filtered output of the run is in build/test/<variant>/<target>/<name>.actual: after a check by eye it can be copied
 // to tests/<name>/expected.txt. test warns if the build or the installation is out of date.
@@ -1615,6 +1617,8 @@ static void uninstall(void)
 // not the same twice)
 static const char *const builder_lines[] = {"  refalabc  ", "  clang     ", "  link      ", "  up to date "};
 #define TIME_LINE "Elapsed time = "
+// The line with the size of the list memory; its number of bytes depends on the size of a pointer, so it is not compared
+#define MEMORY_LINE "List memory count = "
 
 // The path build/test/<variant>/<target>/<sub>
 static void test_path(char *path, size_t size, const variant_t *v, const char *sub)
@@ -1684,7 +1688,18 @@ static char *filter_output(const char *text, int debug)
         }
         if (strncmp(p, TIME_LINE, strlen(TIME_LINE)) == 0)
             drop = 1;
-        if (!drop)
+        const char *paren = strncmp(p, MEMORY_LINE, strlen(MEMORY_LINE)) == 0 ? memchr(p, '(', len) : NULL;
+        if (!drop && paren != NULL)
+        {
+            // List memory count = N (M bytes) -> List memory count = N (? bytes); the new line is not longer than the old one
+            const size_t head = (size_t)(paren - p) + 1;
+            memcpy(w, p, head);
+            w += head;
+            const char *tail = nl != NULL ? "? bytes)\n" : "? bytes)";
+            memcpy(w, tail, strlen(tail));
+            w += strlen(tail);
+        }
+        else if (!drop)
         {
             memcpy(w, p, len);
             w += len;

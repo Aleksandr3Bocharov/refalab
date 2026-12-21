@@ -80,4 +80,4 @@ Recognition impossible
 Completed steps number = 318
 View field:
      < PROUTM ADD': in='('+')2'  out='< ADD('+')2>>< PRAD(2)'-'>< PRDR(1)0>< PRDR(1 2 3 4)0 0>< PRDL(1)>< PRMD(1 2 3 4)>< PRDRN(1)0>< PRDRN(1 2 3 4)0 0>< PRDLN(1)>< PRMDN(1 2 3 4)>< F4>
-List memory count = 500 (14000 bytes)
+List memory count = 500 (? bytes)

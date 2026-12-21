@@ -23,6 +23,8 @@ Windows: `-Wl,-Bstatic -pthread` больше не используется дл
 
 Windows, 32-разрядная сборка: исправлена ошибка `call to undeclared function 'GetFinalPathNameByHandleA'` в `src/inter/xsystem.c`. Заголовки MinGW для 32-разрядной цели могут по умолчанию относиться к более старой версии Windows, где эта функция не объявлена. Теперь перед заголовками задается `_WIN32_WINNT` не ниже `0x0600` (Windows Vista), как требует функция `Real_Path`.
 
+Тесты: в строке `List memory count = N (M bytes)` число байт зависит от разрядности системы (размер звена списка в 32-разрядной системе меньше), поэтому `build_refalab test` его больше не сравнивает: в `.actual` и в `tests/test1`, `tests/test4`, `tests/test5` (`expected.txt`) на его месте `?`. Число звеньев `N` по-прежнему сравнивается.
+
 **20-12-2026**
 
 Команда `build_refalab clean` удаляет и папки `build` и `bin` тестов (их создает `refalabb`).
