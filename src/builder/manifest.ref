@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-21
+// 2026-12-22
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the manifest of the program: the tree, its check and its entries.
 $START BBMANIFEST;
 
 $ENTRY LoadProject, ManifestPath, GetAll;
-$EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Rp, Same, Shown, TokAll, NONE;
+$EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Get_Bits, Rp, Same, Shown, TokAll, NONE;
 $EXTERN RELEASE, DEBUG, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, True, False, NULL, Feof;
 $EXTERN Ferror, Windows, POSIX, APPLE;
 $EMPTY ENTRY, KEY, ATOM, REFMOD, CMOD, PROG, MODC;
@@ -46,6 +46,7 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 //     (Windows (Libs 'opengl32' 'gdi32' 'winmm') (LibDirs 'F:\\raylib\\lib'))
 //     (Debug (CFlags '-fsanitize=address') (LFlags '-fsanitize=address'))
 //     (Windows (Static (LFlags '-Wl,-Bstatic' '-lraylib' '-Wl,-Bdynamic')) (Dynamic (Libs 'raylibdll')))
+// The sections (Bits32 ...) and (Bits64 ...) are used only if RefalAB (refalabb itself) is 32-bit or 64-bit.
 // The entry (Module 'file' entries ...) has the options of one module ('file' is a name with the extension: 'gui.c' or 'util.ref'
 // from Modules or CModules): CFlags and IncludeDirs for a module in C, LLFlags for a RefalAB module.
 //     (Module 'gui.c' (CFlags = Plain '-Wall' '-O3') (Windows (CFlags '-DWIN_GUI')))
@@ -260,6 +261,8 @@ $FUNC Section
     'debug' = True;
     'static' = True;
     'dynamic' = True;
+    'bits32' = True;
+    'bits64' = True;
     e.K = False;
 }
 
@@ -304,6 +307,8 @@ $FUNC Cond
     'debug' = <Same DEBUG <Cp 'mode'>>;
     'static' = <Same OFF <Cp 'dll'>>;
     'dynamic' = <Same ON <Cp 'dll'>>;
+    'bits32' = <Same 32 <Get_Bits>>;
+    'bits64' = <Same 64 <Get_Bits>>;
     e.K = NONE;
 }
 
@@ -324,7 +329,7 @@ $FUNC Atoms
     (e.K) (ATOM s.L s.C e.A) e.R = (s.L s.C e.A) <Atoms (e.K) e.R>;
     (e.K) (KEY s.L s.C e.W) e.R = <BareWord (s.L s.C) (e.K) (e.W) <Lower e.W>> <Atoms (e.K) e.R>;
     (e.K) (ENTRY s.L s.C e.X) e.R =
-        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug, Static, Dynamic and the entry Module can'>;
+        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug, Static, Dynamic, Bits32, Bits64 and the entry Module can'>;
 }
 
 // (Module file e.Entries): the entries of one module.

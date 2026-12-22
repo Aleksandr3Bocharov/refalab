@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-21
+// 2026-12-22
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
-//       MO: Arg, System, Exit, Get_env,
+//       MO: Arg, System, Exit, Get_env, Get_Bits,
 //           Change_dir, Get_current_dir,
 //           Real_Path, Step
 //-------------------------------------
@@ -168,6 +168,26 @@ static void get_env_(void)
 char get_env_0[] = {Z7 'G', 'E', 'T', '_', 'E', 'N', 'V', (char)7};
 G_L_B uint8_t refalab_get_env = '\122';
 void (*get_env_1)(void) = get_env_;
+
+// Get_Bits: <Get_Bits> - the size of a pointer in bits (32 or 64) as a macrodigit. FAIL if there is an argument.
+static void get_bits_(void)
+{
+    if (refal.previous_argument->next != refal.next_argument)
+    {
+        refal.upshot = 2;
+        return;
+    }
+    if (!extended_insert_from_free_memory(refal.next_result, 1))
+        return;
+    T_LINKCB *number = refal.next_result->next;
+    number->tag = TAGN;
+    number->info.code = NULL;
+    pcoden(number, (uint32_t)(sizeof(void *) * 8));
+    transplantation(refal.previous_result, refal.next_result, number->next);
+}
+char get_bits_0[] = {Z0 'G', 'E', 'T', '_', 'B', 'I', 'T', 'S', (char)8};
+G_L_B uint8_t refalab_get_bits = '\122';
+void (*get_bits_1)(void) = get_bits_;
 
 // Change_dir: <Change_dir e.Dir> - changes the current directory. The result is empty on
 // success and the text of the system error message otherwise.
