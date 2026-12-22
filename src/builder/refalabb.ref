@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-21
+// 2026-12-22
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -162,7 +162,7 @@ $FUNC Usage
         <Prouts '  compile    only compile the modules that are out of date'>
         <Prouts '  rebuild    remove all that was built of the program in the current mode, then build it'>
         <Prouts '  clean      remove the directories build and bin of the program'>
-        <Prouts '  new        create a new program in the directory, its name is the name of the program: ' <ProgName> ' new hello'>
+        <Prouts '  new        create a new program in the directory (its name is the name of the program), for example: new hello'>
         <Prouts ' '>
         <Prouts 'By default the program is built in the release mode (optimization; the files are in build/release/<target>/<manifest>).'>
         <Prouts ' '>
