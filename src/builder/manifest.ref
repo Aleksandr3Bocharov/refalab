@@ -7,7 +7,7 @@
 $START BBMANIFEST;
 
 $ENTRY LoadProject, ManifestPath, GetAll;
-$EXTERN Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Rp, Same, Shown, TokAll, NONE;
+$EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Rp, Same, Shown, TokAll, NONE;
 $EXTERN RELEASE, DEBUG, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, True, False, NULL, Feof;
 $EXTERN Ferror, Windows, POSIX, APPLE;
 $EMPTY ENTRY, KEY, ATOM, REFMOD, CMOD, PROG, MODC;
@@ -184,7 +184,7 @@ $FUNC CheckName
 
 $FUNC CheckName1
 {
-    NONE (e.At) (e.K) (e.A) = <CheckAscii <IsAscii e.A> (e.At) (e.K)> <CheckEdge (e.At) (e.K) (e.A)>;
+    NONE (e.At) (e.K) (e.A) = <CheckAscii <IsAscii e.A> (e.At) (e.K)> <CheckNameLength (e.At) (e.K) <Length e.A>> <CheckEdge (e.At) (e.K) (e.A)>;
     s.C (s.L s.P) (e.K) (e.A) =
         <MErr s.L s.P 'the name "' e.A '" in the entry ' e.K ' has the character ' <Shown s.C>
             ' that cannot be in a name of a file'>;
@@ -206,6 +206,19 @@ $FUNC IsAscii
     = True;
     s(:Ascii:).C e.R = <IsAscii e.R>;
     s.C e.R = False;
+}
+
+// The name is a part of the names of files of the build, which have at most 255 bytes: the longest one is
+// <name>_debugger_dbg.exe.stamp, so a name has at most 232 characters (the same limit is in the command new).
+$FUNC CheckNameLength
+{
+    (e.At) (e.K) s.L e.A = <CheckNameLength1 <Len (s.L) 232> (e.At) (e.K)>;
+}
+
+$FUNC CheckNameLength1
+{
+    True (e.A) e.B (e.At) (e.K) = ;
+    False (e.A) e.B (s.L s.C) (e.K) = <MErr s.L s.C 'a name in the entry ' e.K ' is longer than 232 characters'>;
 }
 
 // A space at the beginning or at the end of a name is a mistake that is not seen, and a space or a period at the end

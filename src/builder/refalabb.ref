@@ -9,7 +9,7 @@
 // executable (bin/refalabb), so no environment variables are needed.
 //
 // Usage:  refalabb [command] [options] [directory] [--run | --debugger [arguments of the program]]
-//   commands:  build (default), compile, rebuild, clean
+//   commands:  build (default), compile, rebuild, clean, new
 //   options:   --debug (-d), --verbose (-v), --static (-s), --project (-p) <file>, --help (-h), --run (-r), --debugger (-g);
 //              the default mode is release; all the words after --run or --debugger are arguments of the program
 //
@@ -23,6 +23,7 @@
 //   bin/<target>/      generated: the executables
 //
 // The modules of the builder (src/builder/*.ref):
+//   new       the command new: a new program.
 //   common    messages and the names of the directories and files of a program.
 //   paths     operations on the paths.
 //   shell     quoting and execution of the commands of the operating system.
@@ -38,9 +39,10 @@ $START REFALABB;
 $ENTRY Go, DropOld;
 $EXTERN Platform, Windows, ArgList, Clear_Dir, Cp, DoBuild, ExePath, Exist_Dir, Exist_File, Exit, Fail, ManifestPath, Path;
 $EXTERN ProgName, Prouts, Q, QF, Remove_Dir, Rp, Setup, Sh, StripTrail, NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM;
-$EXTERN MODULES, REBUILD, DropFile, ExeExt, ModeDir, Suffix;
+$EXTERN MODULES, REBUILD, DropFile, ExeExt, ModeDir, Suffix, DoNew;
 $EXTERN ON, OFF, True, False;
 $ENTRY COMPILE, CLEAN;
+$EMPTY NEW;
 $EMPTY BUILD, COMPILE, CLEAN, HELP, ERROR;
 
 // ***************************************************************************
@@ -78,6 +80,7 @@ $FUNC ParseArgs
     (NONE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('compile') e.R = <ParseArgs (COMPILE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
     (NONE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('rebuild') e.R = <ParseArgs (REBUILD) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
     (NONE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('clean') e.R = <ParseArgs (CLEAN) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
+    (NONE) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('new') e.R = <ParseArgs (NEW) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-' e.O) e.R = ERROR 'unknown option: -' e.O;
     (s.C) (s.M) () (e.P) (s.V) (s.Y) (e.F) (e.X) e.R = <ParseArgs (s.C) (s.M) (e.X) (e.P) (s.V) (s.Y) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) (e.X) e.R = ERROR 'too many arguments: ' e.X;
@@ -109,6 +112,8 @@ $FUNC Dispatch
 {
     HELP = <Usage>;
     ERROR e.M = <Fail e.M>;
+    NEW s.M (e.D) (NONE) s.V s.Y (e.F) = <DoNew (e.D) <ManifestName e.F>>;
+    NEW s.M (e.D) (s.L e.P) s.V s.Y (e.F) = <Fail '--run and --debugger cannot be used with the command new'>;
     s.C s.M (e.D) (s.L e.P) s.V s.Y (e.F) =
         <CheckLaunch s.C s.L>
         <Setup s.M (e.D) s.V s.Y s.C>
@@ -157,6 +162,7 @@ $FUNC Usage
         <Prouts '  compile    only compile the modules that are out of date'>
         <Prouts '  rebuild    remove all that was built of the program in the current mode, then build it'>
         <Prouts '  clean      remove the directories build and bin of the program'>
+        <Prouts '  new        create a new program in the directory, its name is the name of the program: ' <ProgName> ' new hello'>
         <Prouts ' '>
         <Prouts 'By default the program is built in the release mode (optimization; the files are in build/release/<target>/<manifest>).'>
         <Prouts ' '>
@@ -170,7 +176,7 @@ $FUNC Usage
         <Prouts '  -g, --debugger [args] build the program with the debugger initiator and run it; it must be the last option'>
         <Prouts ' '>
         <Prouts 'The directory (the default is the current one) must have the manifest (refalab.prj or the file of the option -p) and the folder src.'>
-        <Prouts 'A directory that is named like a command (build, compile, rebuild, clean) is written with a path: ./build.'>
+        <Prouts 'A directory that is named like a command (build, compile, rebuild, clean, new) is written with a path: ./build.'>
         <Prouts 'The option -p takes the next word as the name of the manifest, whatever the word is.'>
         <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger is bin/<name>_debugger (release) or bin/<name>_debugger_dbg (debug).'>
         <Prouts ' '>

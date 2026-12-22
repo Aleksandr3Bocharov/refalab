@@ -1,0 +1,124 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-21
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, the command new: creates a new program (the manifest and the source of its module).
+$START BBNEW;
+
+$ENTRY DoNew;
+$EXTERN BaseName, Exist_Dir, Exist_File, Fail, Len, Length, Make_Dir, Path, Prouts, Save_File, Upper, True, False;
+
+// The name of the program is the name of its module, so it is also the name of the start label of the module.
+$SPEC Name_Head ['A'..'Z'] ['a'..'z'];
+$SPEC Name_Tail ['A'..'Z'] ['a'..'z'] ['0'..'9'] '_';
+
+// <DoNew (e.Directory) e.Manifest>: the name of the program is the last part of the directory. All the checks are
+// before the first change, and no existing file is overwritten.
+$FUNC DoNew
+{
+    (e.D) e.F = <New1 (e.D) (e.F) <BaseName e.D>>;
+}
+
+$FUNC New1
+{
+    (e.D) (e.F) e.N =
+        <CheckName e.N>
+        <CheckLength <Length e.N>>
+        <Absent <Path (e.D) (e.F)>>
+        <Absent <Path (e.D) ('src') (e.N '.ref')>>
+        <MakeDir e.D>
+        <MakeDir <Path (e.D) ('src')>>
+        <WriteFile (<Path (e.D) (e.F)>)
+            ('// The manifest of the program, see refalabb.')
+            ('(Name ''' e.N ''')')
+            ('(Modules ''' e.N ''')')>
+        <WriteFile (<Path (e.D) ('src') (e.N '.ref')>)
+            ('// The program ' e.N '.')
+            ('$START ' <Upper e.N> ';')
+            ()
+            ('$ENTRY Go;')
+            ('$EXTERN Print;')
+            ()
+            ('// The entry point of the program.')
+            ('$FUNC Go')
+            ('{')
+            ('    = <Print ''Hello World!''>;')
+            ('}')
+            ()
+            ('$END.')>;
+}
+
+$FUNC CheckName
+{
+    s(:Name_Head:).C e.R = <CheckTail (s.C e.R) e.R>;
+    e.N = <BadName e.N>;
+}
+
+$FUNC CheckTail
+{
+    (e.N) = ;
+    (e.N) s(:Name_Tail:).C e.R = <CheckTail (e.N) e.R>;
+    (e.N) e.R = <BadName e.N>;
+}
+
+$FUNC BadName
+{
+    e.N =
+        <Fail 'the command new needs a directory whose name begins with a Latin letter and has only Latin letters, '
+            'digits and _, not \"' e.N '\"'>;
+}
+
+// The same limit of the length of a name as in the manifest (see CheckNameLength).
+$FUNC CheckLength
+{
+    s.L e.N = <CheckLength1 <Len (s.L) 232> (e.N)>;
+}
+
+$FUNC CheckLength1
+{
+    True (e.A) e.B (e.N) = ;
+    False (e.A) e.B (e.N) = <Fail 'the name of the program is longer than 232 characters: ' e.N>;
+}
+
+$FUNC Absent
+{
+    e.F = <Absent1 <Exist_File e.F> e.F>;
+}
+
+$FUNC Absent1
+{
+    False e.F = ;
+    True e.F = <Fail 'the file already exists, nothing is created: ' e.F>;
+}
+
+// Make_Dir creates one level, so the parent of the directory of the program must exist.
+$FUNC MakeDir
+{
+    e.D = <MakeDir1 <Exist_Dir e.D> e.D>;
+}
+
+$FUNC MakeDir1
+{
+    True e.D = ;
+    False e.D = <MakeDir2 (e.D) <Make_Dir e.D>>;
+}
+
+$FUNC MakeDir2
+{
+    (e.D) = ;
+    (e.D) e.M = <Fail 'cannot create the directory ' e.D ': ' e.M>;
+}
+
+$FUNC WriteFile
+{
+    (e.F) e.Lines = <WriteFile1 (e.F) <Save_File 1 (e.F) e.Lines>>;
+}
+
+$FUNC WriteFile1
+{
+    (e.F) = <Prouts '  created   ' e.F>;
+    (e.F) e.M = <Fail 'cannot write ' e.F ': ' e.M>;
+}
+
+$END.

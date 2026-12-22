@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-21
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, messages and the names of the directories and files of a program.
@@ -8,7 +8,7 @@ $START BBCOMMON;
 
 $ENTRY ProgName, Fail, Shown, Root, Suffix, Suffix1, ModeDir, ExeExt, Src, OutDir, Out, ExeName, ExePath;
 $ENTRY Same, NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN;
-$ENTRY MODULE, MODULES, REBUILD;
+$ENTRY MODULE, MODULES, REBUILD, BaseName;
 $EXTERN Arg, Cp, Exit, Is_Directory_Separator, Lower, Ord, Path, Platform, Prouts, Sep, Sub, True, False;
 $EXTERN Windows, POSIX, APPLE;
 $EMPTY NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, MODULES, REBUILD;
