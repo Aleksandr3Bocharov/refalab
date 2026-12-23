@@ -189,16 +189,16 @@ void (*get_bitness_1)(void) = get_bitness_;
 
 // The labels of the empty functions X86, X86_64, ARM and ARM64, which Get_arch returns as symbols.
 char x86_0[] = {Z3 'X', '8', '6', (char)3};
-G_L_B uint8_t refalab_x86 = '\\002';
+G_L_B uint8_t refalab_x86 = '\002';
 
 char x86_64_0[] = {Z6 'X', '8', '6', '_', '6', '4', (char)6};
-G_L_B uint8_t refalab_x86_64 = '\\002';
+G_L_B uint8_t refalab_x86_64 = '\002';
 
 char arm_0[] = {Z3 'A', 'R', 'M', (char)3};
-G_L_B uint8_t refalab_arm = '\\002';
+G_L_B uint8_t refalab_arm = '\002';
 
 char arm64_0[] = {Z5 'A', 'R', 'M', '6', '4', (char)5};
-G_L_B uint8_t refalab_arm64 = '\\002';
+G_L_B uint8_t refalab_arm64 = '\002';
 
 // Get_arch: <Get_arch> - the label X86, X86_64, ARM, ARM64 or NULL (another one), the processor architecture for which
 // the library is compiled. FAIL if there is an argument.
