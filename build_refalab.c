@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-21
+// 2026-12-23
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -22,7 +22,8 @@
 //     clean          remove build/, bin/, lib/ and include/, and build/ and bin/ of the tests
 //     help           print the usage (also: -h, --help)
 //
-// Directories. <target> is the target of clang, for example x86_64-pc-linux-gnu; each target has its own files.
+// Directories. <target> is <os>-<architecture> of the code that clang builds, for example posix-x86_64; each target
+// has its own files. <os> is windows, apple or posix; <architecture> is x86, x86_64, arm, arm64, unknown32 or unknown64.
 //     build/<variant>/<target>/   intermediate files and stamps, <variant> is release or debug
 //     bin/<target>/               refalabc, refalabb; on Windows also refalabdll.dll
 //     lib/<target>/               librefalab.a and the dynamic library (on Windows its import library)
@@ -142,8 +143,8 @@ static const variant_t variants[] = {
 // The defines with the version, the target and the thread model of clang
 static char clang_defs[512];
 
-// The target of clang as a name of a directory
-static char target_dir[128];
+// The target of RefalAB, <os>-<architecture>: the name of its directories
+static char target_dir[32];
 
 static void fail(const char *what, const char *path)
 {
@@ -197,7 +198,45 @@ static void copy_token(char *dst, size_t size, const char *s)
     dst[n] = '\0';
 }
 
-// Get the version, the target and the thread model from the output of "clang -v"
+// Set target_dir by the macros that clang predefines. The order of the architectures is that of get_arch_ in xsystem.c.
+static void detect_target(void)
+{
+#if defined(REFALAB_POSIX) || defined(REFALAB_APPLE)
+    const char *command = "clang -dM -E -x c /dev/null";
+#else
+    const char *command = "clang -dM -E -x c NUL";
+#endif
+    static const char *const names[] = {"_WIN32", "__APPLE__", "__aarch64__", "__arm64ec__", "__x86_64__", "__i386__",
+                                        "__arm__"};
+    int defined[7] = {0};
+    int pointer = 0;
+    char line[512], name[128], value[128];
+    FILE *p = popen(command, "r");
+    if (p == NULL)
+        fail("cannot run", command);
+    while (fgets(line, sizeof line, p) != NULL)
+    {
+        if (sscanf(line, "#define %127s %127s", name, value) != 2)
+            continue;
+        for (int i = 0; i < 7; i++)
+            if (strcmp(name, names[i]) == 0)
+                defined[i] = 1;
+        if (strcmp(name, "__SIZEOF_POINTER__") == 0)
+            pointer = atoi(value);
+    }
+    if (pclose(p) != 0 || (pointer != 4 && pointer != 8))
+        fail("cannot get the macros of clang", command);
+    const char *os = defined[0] ? "windows" : defined[1] ? "apple"
+                                                         : "posix";
+    const char *arch = defined[2] || defined[3] ? "arm64" : defined[4] ? "x86_64"
+                                                        : defined[5]   ? "x86"
+                                                        : defined[6]   ? "arm"
+                                                        : pointer == 4 ? "unknown32"
+                                                                       : "unknown64";
+    snprintf(target_dir, sizeof target_dir, "%s-%s", os, arch);
+}
+
+// Get the version, the target and the thread model from the output of "clang -v", and the target of RefalAB
 static void detect_clang(void)
 {
     char line[512], version[128] = "", target[128] = "", thread_model[128] = "";
@@ -219,11 +258,7 @@ static void detect_clang(void)
         fail("clang is not found", "clang -v");
     if (target[0] == '\0')
         fail("cannot get the target of clang", "clang -v");
-    // the characters that a name of a directory cannot have are replaced by _ (as refalabb does)
-    snprintf(target_dir, sizeof target_dir, "%s", target);
-    for (char *c = target_dir; *c != '\0'; c++)
-        if (strchr("/\\: *?\"<>|", *c) != NULL)
-            *c = '_';
+    detect_target();
     // -DNAME="\"value\"" is understood by sh and by cmd.exe alike
     snprintf(clang_defs, sizeof clang_defs,
              "-DCLANG_VERSION=\"\\\"%s\\\"\" -DCLANG_TARGET_TRIPLE=\"\\\"%s\\\"\" -DCLANG_THREAD_MODEL=\"\\\"%s\\\"\"",

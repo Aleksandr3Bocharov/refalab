@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-16
+// 2026-12-23
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the compilation of the modules.
@@ -11,8 +11,7 @@ $EXTERN CInclude, CRequired, Cp, DepFiles, DropFile, ExeExt, Exist_Dir, Exist_Fi
 $EXTERN DropOld, LLRequired, Link, LoadProject, Load_File, Make_Dir, ModEntries, ModOpts, ModPlain, ModeDir, Opts;
 $EXTERN Out, OutDir, Path, Prouts, Q, QF, Root, Rp, Save_File, Sh, ShowLog, Src, Stale, StampOk, StdC, StdLL;
 $EXTERN Suffix, WriteStamp, True, False, NULL, Feof, Ferror, MODULES;
-// The characters of the target of clang that cannot be in a name of a directory.
-$SPEC Bad_Target_Char '/\\: *?"<>|';
+$EXTERN Platform, Windows, POSIX, APPLE, Get_Arch, Get_Bitness, X86, X86_64, ARM, ARM64;
 
 $FUNC Need
 {
@@ -223,35 +222,93 @@ $FUNC Content1
 
 $FUNC TargetLine
 {
-    = ('target: ' <Cp 'target'>);
+    = ('target: ' <Cp 'triple'>);
 }
 
-// Asks clang for its target and keeps it (as a name of a directory) for the paths and the stamps; clang is also the compiler of the modules in C and the linker.
+// Asks clang for its target. The full name of it (triple) goes to the stamps. The name <os>-<architecture> (target),
+// which is made of the macros that clang predefines, is the name of the directories; it must be the same as that of
+// the RefalAB system. clang is also the compiler of the modules in C and the linker.
 $FUNC LoadTarget
 {
     =
-        <LoadTarget1
-            <Sh 'clang -dumpmachine > ' <QF <Path (<Cp 'proj'>) ('build') (<ModeDir>) ('target.txt')>> ' 2>&1'>>;
+        <LoadTriple
+            <Sh 'clang -dumpmachine > ' <QF <TargetFile 'triple.txt'>> ' 2>&1'>>
+        <Copy2 (<TargetFile 'empty.c'>) <Save_File 1 (<TargetFile 'empty.c'>)>>
+        <LoadMacros
+            <Sh 'clang -dM -E -x c ' <Q <TargetFile 'empty.c'>>
+                ' > ' <QF <TargetFile 'macros.txt'>> ' 2>&1'>>;
 }
 
-$FUNC LoadTarget1
+$FUNC TargetFile
 {
-    0 = <LoadTarget2 <Load_File 1 <Path (<Cp 'proj'>) ('build') (<ModeDir>) ('target.txt')>>>;
+    e.N = <Path (<Cp 'proj'>) ('build') (<ModeDir>) (e.N)>;
+}
+
+$FUNC LoadTriple
+{
+    0 = <LoadTriple1 <Load_File 1 <TargetFile 'triple.txt'>>>;
     e.N = <Fail 'cannot run clang (is it in PATH?)'>;
 }
 
-$FUNC LoadTarget2
+$FUNC LoadTriple1
 {
-    (e.T) e.R Feof = <Rp 'target' '=' <SafeName e.T>>;
+    (e.T) e.R Feof = <Rp 'triple' '=' e.T>;
     e.X = <Fail 'cannot read the target of clang'>;
 }
 
-// The target is a name of a directory: the characters that a name cannot have are replaced by _.
-$FUNC SafeName
+$FUNC LoadMacros
 {
-    = ;
-    s(:Bad_Target_Char:).C e.R = '_' <SafeName e.R>;
-    s.C e.R = s.C <SafeName e.R>;
+    0 = <LoadMacros1 <Load_File 1 <TargetFile 'macros.txt'>>>;
+    e.N = <Fail 'cannot get the macros of clang'>;
+}
+
+$FUNC LoadMacros1
+{
+    e.L Feof = <CheckTarget (<ClangOS e.L> '-' <ClangArch e.L>) (<SystemOS <Platform>> '-' <SystemArch <Get_Arch> <Get_Bitness>>)>;
+    e.X = <Fail 'cannot read the macros of clang'>;
+}
+
+$FUNC CheckTarget
+{
+    (e.T) (e.T) = <Rp 'target' '=' e.T>;
+    (e.C) (e.S) = <Fail 'clang builds for ' e.C ', but RefalAB is built for ' e.S>;
+}
+
+$FUNC ClangOS
+{
+    e.B ('#define _WIN32 ' e.V) e.A = 'windows';
+    e.B ('#define __APPLE__ ' e.V) e.A = 'apple';
+    e.L = 'posix';
+}
+
+// The order of the architectures is that of get_arch_ in xsystem.c.
+$FUNC ClangArch
+{
+    e.B ('#define __aarch64__ ' e.V) e.A = 'arm64';
+    e.B ('#define __arm64ec__ ' e.V) e.A = 'arm64';
+    e.B ('#define __x86_64__ ' e.V) e.A = 'x86_64';
+    e.B ('#define __i386__ ' e.V) e.A = 'x86';
+    e.B ('#define __arm__ ' e.V) e.A = 'arm';
+    e.B ('#define __SIZEOF_POINTER__ 4') e.A = 'unknown32';
+    e.B ('#define __SIZEOF_POINTER__ 8') e.A = 'unknown64';
+    e.L = <Fail 'cannot get the architecture of clang'>;
+}
+
+$FUNC SystemOS
+{
+    WINDOWS = 'windows';
+    APPLE = 'apple';
+    POSIX = 'posix';
+}
+
+$FUNC SystemArch
+{
+    X86 s.B = 'x86';
+    X86_64 s.B = 'x86_64';
+    ARM s.B = 'arm';
+    ARM64 s.B = 'arm64';
+    s.A 32 = 'unknown32';
+    s.A 64 = 'unknown64';
 }
 
 $END.

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-22
+// 2026-12-23
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -18,8 +18,8 @@
 //                      another manifest of the same directory is chosen with --project
 //   src/               the sources: M.ref (RefalAB modules), M.c (modules of primary functions)
 //   build/<mode>/<target>/<manifest>/  generated: copies of the modules, listings, logs, objects, stamps (<mode> is release
-//                             or debug, <target> is the result of clang -dumpmachine, e.g. x86_64-pc-linux-gnu or
-//                             i686-w64-windows-gnu, <manifest> is the file of the manifest, e.g. refalab.prj)
+//                             or debug, <target> is <os>-<architecture>, e.g. posix-x86_64 or
+//                             windows-x86, <manifest> is the file of the manifest, e.g. refalab.prj)
 //   bin/<target>/      generated: the executables
 //
 // The modules of the builder (src/builder/*.ref):
