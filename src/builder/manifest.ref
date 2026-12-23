@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-22
+// 2026-12-23
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the manifest of the program: the tree, its check and its entries.
 $START BBMANIFEST;
 
 $ENTRY LoadProject, ManifestPath, GetAll;
-$EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Get_Bitness, Rp, Same, Shown, TokAll, NONE;
+$EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Get_Bitness, Get_Arch, X86, X86_64, ARM, ARM64, Rp, Same, Shown, TokAll, NONE;
 $EXTERN RELEASE, DEBUG, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, True, False, NULL, Feof;
 $EXTERN Ferror, Windows, POSIX, APPLE;
 $EMPTY ENTRY, KEY, ATOM, REFMOD, CMOD, PROG, MODC;
@@ -39,10 +39,11 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 // even after =, unless the word Plain is the next atom after =: (CFlags = Plain '-Wall' '-O2'). Plain is for a module that
 // does not use RefalAB; it is allowed only after = in CFlags and LLFlags. The last entry with = decides: Plain stays
 // until another entry with = (without Plain) replaces it; the entries that add options do not change it.
-// The sections (Posix ...), (Apple ...), (Windows ...), (Release ...), (Debug ...), (Static ...), (Dynamic ...), (Bits32 ...) and (Bits64 ...)
+// The sections (Posix ...), (Apple ...), (Windows ...), (Release ...), (Debug ...), (Static ...), (Dynamic ...), (Bits32 ...), (Bits64 ...),
+// (X86 ...), (X86_64 ...), (ARM ...) and (ARM64 ...)
 // contain entries, which are used only on this platform, in this mode, with this library of RefalAB (the option --static of
 // refalabb: Static is the static library, Dynamic is the dynamic one, the default) or with this bitness of RefalAB (of refalabb
-// itself); they may be nested one in another and may be in a module:
+// itself), or on this architecture; they may be nested one in another and may be in a module:
 //     (Libs 'raylib' 'm')
 //     (Windows (Libs 'opengl32' 'gdi32' 'winmm') (LibDirs 'F:\\raylib\\lib'))
 //     (Debug (CFlags '-fsanitize=address') (LFlags '-fsanitize=address'))
@@ -263,6 +264,10 @@ $FUNC Section
     'dynamic' = True;
     'bits32' = True;
     'bits64' = True;
+    'x86' = True;
+    'x86_64' = True;
+    'arm' = True;
+    'arm64' = True;
     e.K = False;
 }
 
@@ -297,7 +302,7 @@ $FUNC Unplaced
     (s.L s.C e.A) e.R = (e.A) <Unplaced e.R>;
 }
 
-// Is the key a section of this platform, mode and library of RefalAB (Static or Dynamic) and bitness: True or False; NONE if it is not a section.
+// Is the key a section of this platform, mode and library of RefalAB (Static or Dynamic), bitness and architecture: True or False; NONE if it is not a section.
 $FUNC Cond
 {
     'posix' = <Same POSIX <Platform>>;
@@ -309,6 +314,10 @@ $FUNC Cond
     'dynamic' = <Same ON <Cp 'dll'>>;
     'bits32' = <Same 32 <Get_Bitness>>;
     'bits64' = <Same 64 <Get_Bitness>>;
+    'x86' = <Same X86 <Get_Arch>>;
+    'x86_64' = <Same X86_64 <Get_Arch>>;
+    'arm' = <Same ARM <Get_Arch>>;
+    'arm64' = <Same ARM64 <Get_Arch>>;
     e.K = NONE;
 }
 
@@ -329,7 +338,7 @@ $FUNC Atoms
     (e.K) (ATOM s.L s.C e.A) e.R = (s.L s.C e.A) <Atoms (e.K) e.R>;
     (e.K) (KEY s.L s.C e.W) e.R = <BareWord (s.L s.C) (e.K) (e.W) <Lower e.W>> <Atoms (e.K) e.R>;
     (e.K) (ENTRY s.L s.C e.X) e.R =
-        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug, Static, Dynamic, Bits32, Bits64 and the entry Module can'>;
+        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug, Static, Dynamic, Bits32, Bits64, X86, X86_64, ARM, ARM64 and the entry Module can'>;
 }
 
 // (Module file e.Entries): the entries of one module.

@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-22
+// 2026-12-23
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
-//       MO: Arg, System, Exit, Get_env, Get_bitness,
+//       MO: Arg, System, Exit, Get_env, Get_arch, Get_bitness,
 //           Change_dir, Get_current_dir,
 //           Real_Path, Step
+//           X86, X86_64, ARM, ARM64 (empty functions)
 //-------------------------------------
 
 // Windows: GetFinalPathNameByHandle (Real_Path) needs Windows Vista or later. The headers of MinGW for a 32-bit target
@@ -185,6 +186,45 @@ static void get_bitness_(void)
 char get_bitness_0[] = {Z3 'G', 'E', 'T', '_', 'B', 'I', 'T', 'N', 'E', 'S', 'S', (char)11};
 G_L_B uint8_t refalab_get_bitness = '\122';
 void (*get_bitness_1)(void) = get_bitness_;
+
+// The labels of the empty functions X86, X86_64, ARM and ARM64, which Get_arch returns as symbols.
+char x86_0[] = {Z3 'X', '8', '6', (char)3};
+G_L_B uint8_t refalab_x86 = '\\002';
+
+char x86_64_0[] = {Z6 'X', '8', '6', '_', '6', '4', (char)6};
+G_L_B uint8_t refalab_x86_64 = '\\002';
+
+char arm_0[] = {Z3 'A', 'R', 'M', (char)3};
+G_L_B uint8_t refalab_arm = '\\002';
+
+char arm64_0[] = {Z5 'A', 'R', 'M', '6', '4', (char)5};
+G_L_B uint8_t refalab_arm64 = '\\002';
+
+// Get_arch: <Get_arch> - the label X86, X86_64, ARM, ARM64 or NULL (another one), the processor architecture for which
+// the library is compiled. FAIL if there is an argument.
+static void get_arch_(void)
+{
+    if (refal.previous_argument->next != refal.next_argument)
+    {
+        refal.upshot = 2;
+        return;
+    }
+#if defined(__aarch64__) || defined(__arm64ec__)
+    refal.previous_argument->info.codef = &refalab_arm64;
+#elif defined(__x86_64__)
+    refal.previous_argument->info.codef = &refalab_x86_64;
+#elif defined(__i386__)
+    refal.previous_argument->info.codef = &refalab_x86;
+#elif defined(__arm__)
+    refal.previous_argument->info.codef = &refalab_arm;
+#else
+    refal.previous_argument->info.codef = &refalab_null;
+#endif
+    transplantation(refal.previous_result, refal.previous_argument->previous, refal.previous_argument->next);
+}
+char get_arch_0[] = {Z0 'G', 'E', 'T', '_', 'A', 'R', 'C', 'H', (char)8};
+G_L_B uint8_t refalab_get_arch = '\122';
+void (*get_arch_1)(void) = get_arch_;
 
 // Change_dir: <Change_dir e.Dir> - changes the current directory. The result is empty on
 // success and the text of the system error message otherwise.
