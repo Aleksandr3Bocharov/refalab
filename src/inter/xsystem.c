@@ -238,11 +238,10 @@ static void get_clang_target_(void)
         refal.upshot = 2;
         return;
     }
-    if (!extended_insert_from_free_memory(refal.next_result, strlen(CLANG_TARGET_TRIPLE)))
+    static const char triple[] = CLANG_TARGET_TRIPLE; // never empty, its length is known at the compilation
+    if (!extended_insert_from_free_memory(refal.next_result, sizeof triple - 1))
         return;
-    T_LINKCB *last = set_string_expression(CLANG_TARGET_TRIPLE, refal.next_result);
-    if (last != NULL)
-        transplantation(refal.previous_result, refal.next_result, last->next);
+    transplantation(refal.previous_result, refal.next_result, set_string_expression(triple, refal.next_result)->next);
 }
 char get_clang_target_0[] = {Z0 'G', 'E', 'T', '_', 'C', 'L', 'A', 'N', 'G', '_', 'T', 'A', 'R', 'G', 'E', 'T', (char)16};
 G_L_B uint8_t refalab_get_clang_target = '\122';
