@@ -11,7 +11,7 @@ $EXTERN CInclude, CRequired, Cp, DepFiles, DropFile, ExeExt, Exist_Dir, Exist_Fi
 $EXTERN DropOld, LLRequired, Link, LoadProject, Load_File, Make_Dir, ModEntries, ModOpts, ModPlain, ModeDir, Opts;
 $EXTERN Out, OutDir, Path, Prouts, Q, QF, Root, Rp, Save_File, Sh, ShowLog, Src, Stale, StampOk, StdC, StdLL;
 $EXTERN Suffix, WriteStamp, True, False, NULL, Feof, Ferror, MODULES;
-$EXTERN Platform, Windows, POSIX, APPLE, Get_Arch, Get_Bitness, X86, X86_64, ARM, ARM64;
+$EXTERN Platform, Windows, POSIX, APPLE, Get_Arch, Get_Bitness, Get_Clang_Target, X86, X86_64, ARM, ARM64;
 
 $FUNC Need
 {
@@ -204,7 +204,7 @@ $FUNC CCommand
 }
 
 // The stamp of a step: a text file whose first line is the command of the step, the second line is the target of
-// clang (the result of clang -dumpmachine and the first line of clang --version, e.g. i686-w64-windows-gnu or x86_64-w64-windows-gnu: the same command gives the
+// clang (the target and the first line of clang -v, e.g. i686-w64-windows-gnu or x86_64-w64-windows-gnu: the same command gives the
 // objects of 32 or 64 bits depending on which clang is the first in PATH) and the other lines are the text of the source
 // (none for the linker).
 // <Content e.File> is the lines of the stamp (the target and the text of the file) in structure brackets, or NULL if the
@@ -225,20 +225,18 @@ $FUNC TargetLine
     = ('target: ' <Cp 'triple'> '; ' <Cp 'version'>);
 }
 
-// Asks clang for its target. The full name of it (triple) goes to the stamps. The name <os>-<architecture> (target),
+// Asks clang for its target. The full name of it (triple) goes to the stamps and must be that of the RefalAB system. The name <os>-<architecture> (target),
 // which is made of the macros that clang predefines, is the name of the directories; it must be the same as that of
 // the RefalAB system. clang is also the compiler of the modules in C and the linker.
 $FUNC LoadTarget
 {
     =
-        <LoadTriple
-            <Sh 'clang -dumpmachine > ' <QF <TargetFile 'triple.txt'>> ' 2>&1'>>
-        <LoadVersion
-            <Sh 'clang --version > ' <QF <TargetFile 'version.txt'>> ' 2>&1'>>
         <Copy2 (<TargetFile 'empty.c'>) <Save_File 1 (<TargetFile 'empty.c'>)>>
         <LoadMacros
             <Sh 'clang -dM -E -x c ' <Q <TargetFile 'empty.c'>>
-                ' > ' <QF <TargetFile 'macros.txt'>> ' 2>&1'>>;
+                ' > ' <QF <TargetFile 'macros.txt'>> ' 2>&1'>>
+        <LoadClang
+            <Sh 'clang -v > ' <QF <TargetFile 'clang.txt'>> ' 2>&1'>>;
 }
 
 $FUNC TargetFile
@@ -246,29 +244,34 @@ $FUNC TargetFile
     e.N = <Path (<Cp 'proj'>) ('build') (<ModeDir>) (e.N)>;
 }
 
-$FUNC LoadTriple
+$FUNC LoadClang
 {
-    0 = <LoadTriple1 <Load_File 1 <TargetFile 'triple.txt'>>>;
+    0 = <LoadClang1 <Load_File 1 <TargetFile 'clang.txt'>>>;
     e.N = <Fail 'cannot run clang (is it in PATH?)'>;
 }
 
-$FUNC LoadTriple1
+// The first line of "clang -v" has the version and its vendor, the line "Target: " has the target.
+$FUNC LoadClang1
 {
-    (e.T) e.R Feof = <Rp 'triple' '=' e.T>;
+    (e.V) e.B ('Target: ' e.T) e.R Feof =
+        <Rp 'version' '=' e.V> <Rp 'triple' '=' e.T>
+        <CheckTriple (<NoOSVersion e.T>) (<NoOSVersion <Get_Clang_Target>>)>;
     e.X = <Fail 'cannot read the target of clang'>;
 }
 
-$FUNC LoadVersion
+// clang must be for the same toolchain as the one that built RefalAB.
+$FUNC CheckTriple
 {
-    0 = <LoadVersion1 <Load_File 1 <TargetFile 'version.txt'>>>;
-    e.N = <Fail 'cannot get the version of clang'>;
+    (e.T) (e.T) = ;
+    (e.C) (e.S) = <Fail 'clang builds for ' <Cp 'triple'> ', but RefalAB is built by ' <Get_Clang_Target>>;
 }
 
-// The first line of the output has the version and its vendor.
-$FUNC LoadVersion1
+// The version of Darwin or macOS changes with the update of the system.
+$FUNC NoOSVersion
 {
-    (e.V) e.R Feof = <Rp 'version' '=' e.V>;
-    e.X = <Fail 'cannot read the version of clang'>;
+    e.A 'darwin' e.V = e.A 'darwin';
+    e.A 'macosx' e.V = e.A 'macosx';
+    e.T = e.T;
 }
 
 $FUNC LoadMacros

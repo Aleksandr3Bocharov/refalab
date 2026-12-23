@@ -4,7 +4,7 @@
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
-//       MO: Arg, System, Exit, Get_env, Get_arch, Get_bitness,
+//       MO: Arg, System, Exit, Get_env, Get_arch, Get_bitness, Get_clang_target,
 //           Change_dir, Get_current_dir,
 //           Real_Path, Step
 //           X86, X86_64, ARM, ARM64 (empty functions)
@@ -225,6 +225,28 @@ static void get_arch_(void)
 char get_arch_0[] = {Z0 'G', 'E', 'T', '_', 'A', 'R', 'C', 'H', (char)8};
 G_L_B uint8_t refalab_get_arch = '\122';
 void (*get_arch_1)(void) = get_arch_;
+
+// Get_clang_target: <Get_clang_target> - the target of clang with which the library is compiled, as "clang -v" shows
+// it; build_refalab.c gives it by -DCLANG_TARGET_TRIPLE. FAIL if there is an argument.
+#ifndef CLANG_TARGET_TRIPLE
+#define CLANG_TARGET_TRIPLE "unknown-target"
+#endif
+static void get_clang_target_(void)
+{
+    if (refal.previous_argument->next != refal.next_argument)
+    {
+        refal.upshot = 2;
+        return;
+    }
+    if (!extended_insert_from_free_memory(refal.next_result, strlen(CLANG_TARGET_TRIPLE)))
+        return;
+    T_LINKCB *last = set_string_expression(CLANG_TARGET_TRIPLE, refal.next_result);
+    if (last != NULL)
+        transplantation(refal.previous_result, refal.next_result, last->next);
+}
+char get_clang_target_0[] = {Z0 'G', 'E', 'T', '_', 'C', 'L', 'A', 'N', 'G', '_', 'T', 'A', 'R', 'G', 'E', 'T', (char)16};
+G_L_B uint8_t refalab_get_clang_target = '\122';
+void (*get_clang_target_1)(void) = get_clang_target_;
 
 // Change_dir: <Change_dir e.Dir> - changes the current directory. The result is empty on
 // success and the text of the system error message otherwise.
