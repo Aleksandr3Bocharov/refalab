@@ -58,7 +58,7 @@ cd refalab
 **Linux:**
 
 ```sh
-clang -DREFALAB_POSIX build_refalab.c -o build_refalab_posix
+clang build_refalab.c -o build_refalab_posix
 ./build_refalab_posix
 sudo ./build_refalab_posix install
 ./build_refalab_posix test
@@ -67,7 +67,7 @@ sudo ./build_refalab_posix install
 **macOS:**
 
 ```sh
-clang -DREFALAB_APPLE build_refalab.c -o build_refalab_apple
+clang build_refalab.c -o build_refalab_apple
 ./build_refalab_apple
 sudo ./build_refalab_apple install
 ./build_refalab_apple test

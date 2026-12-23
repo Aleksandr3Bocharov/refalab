@@ -293,7 +293,8 @@ $FUNC ClangOS
 {
     e.B ('#define _WIN32 ' e.V) e.A = 'windows';
     e.B ('#define __APPLE__ ' e.V) e.A = 'apple';
-    e.L = 'posix';
+    e.B ('#define __unix__ ' e.V) e.A = 'posix';
+    e.L = <Fail 'unsupported operating system of clang'>;
 }
 
 // The order of the architectures is that of get_arch_ in xsystem.c.

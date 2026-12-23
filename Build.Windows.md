@@ -24,7 +24,7 @@
 
     clang build_refalab.c -o build_refalab_windows.exe
 
-Без директив `-DREFALAB_POSIX` и `-DREFALAB_APPLE` программа собирается для Windows.
+Среда определяется по макросам компилятора, директивы не нужны.
 
 Запустите процесс сборки:
 

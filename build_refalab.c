@@ -6,11 +6,11 @@
 //////////////////////////////////////////////////////////////////////////////
 // build_refalab.c - builds and installs the RefalAB system. It needs only clang and ar, no scripts.
 //
-// Compile it for the environment of the system:
+// Compile it on the system that it is for:
 //     Windows:     clang build_refalab.c -o build_refalab_windows.exe
-//     POSIX:       clang -DREFALAB_POSIX build_refalab.c -o build_refalab_posix
-//     Apple:       clang -DREFALAB_APPLE build_refalab.c -o build_refalab_apple
-// The two directives cannot be defined together. They are not checked against the real system.
+//     POSIX:       clang build_refalab.c -o build_refalab_posix
+//     Apple:       clang build_refalab.c -o build_refalab_apple
+// The environment is chosen by the macros of the compiler: _WIN32, __APPLE__ or __unix__.
 //
 // Commands (run from the root of RefalAB):
 //     (none)         build the release variant
@@ -72,8 +72,17 @@
 #include <sys/stat.h>
 #include <time.h>
 
-#if defined(REFALAB_POSIX) && defined(REFALAB_APPLE)
-#error "REFALAB_POSIX and REFALAB_APPLE cannot be defined together"
+// REFALAB_POSIX and REFALAB_APPLE are set here by the system; -D of them in the command of the compilation is ignored.
+#undef REFALAB_POSIX
+#undef REFALAB_APPLE
+#if defined(_WIN32)
+// Windows: none of them
+#elif defined(__APPLE__)
+#define REFALAB_APPLE
+#elif defined(__unix__)
+#define REFALAB_POSIX
+#else
+#error "unsupported operating system"
 #endif
 
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
@@ -207,8 +216,8 @@ static void detect_target(void)
     const char *command = "clang -dM -E -x c NUL";
 #endif
     static const char *const names[] = {"_WIN32", "__APPLE__", "__aarch64__", "__arm64ec__", "__x86_64__", "__i386__",
-                                        "__arm__"};
-    int defined[7] = {0};
+                                        "__arm__", "__unix__"};
+    int defined[8] = {0};
     int pointer = 0;
     char line[512], name[128], value[128];
     FILE *p = popen(command, "r");
@@ -218,7 +227,7 @@ static void detect_target(void)
     {
         if (sscanf(line, "#define %127s %127s", name, value) != 2)
             continue;
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < 8; i++)
             if (strcmp(name, names[i]) == 0)
                 defined[i] = 1;
         if (strcmp(name, "__SIZEOF_POINTER__") == 0)
@@ -226,6 +235,8 @@ static void detect_target(void)
     }
     if (pclose(p) != 0 || (pointer != 4 && pointer != 8))
         fail("cannot get the macros of clang", command);
+    if (!defined[0] && !defined[1] && !defined[7])
+        fail("unsupported operating system of clang", command);
     const char *os = defined[0] ? "windows" : defined[1] ? "apple"
                                                          : "posix";
     const char *arch = defined[2] || defined[3] ? "arm64" : defined[4] ? "x86_64"
