@@ -7,7 +7,7 @@
 $START BBMANIFEST;
 
 $ENTRY LoadProject, ManifestPath, GetAll;
-$EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Get_Bits, Rp, Same, Shown, TokAll, NONE;
+$EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Get_Bitness, Rp, Same, Shown, TokAll, NONE;
 $EXTERN RELEASE, DEBUG, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, True, False, NULL, Feof;
 $EXTERN Ferror, Windows, POSIX, APPLE;
 $EMPTY ENTRY, KEY, ATOM, REFMOD, CMOD, PROG, MODC;
@@ -39,14 +39,14 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 // even after =, unless the word Plain is the next atom after =: (CFlags = Plain '-Wall' '-O2'). Plain is for a module that
 // does not use RefalAB; it is allowed only after = in CFlags and LLFlags. The last entry with = decides: Plain stays
 // until another entry with = (without Plain) replaces it; the entries that add options do not change it.
-// The sections (Posix ...), (Apple ...), (Windows ...), (Release ...), (Debug ...), (Static ...) and (Dynamic ...) contain entries,
-// which are used only on this platform, in this mode or with this library of RefalAB (the option --static of refalabb: Static is
-// the static library, Dynamic is the dynamic one, the default); they may be nested one in another and may be in a module:
+// The sections (Posix ...), (Apple ...), (Windows ...), (Release ...), (Debug ...), (Static ...), (Dynamic ...), (Bits32 ...) and (Bits64 ...)
+// contain entries, which are used only on this platform, in this mode, with this library of RefalAB (the option --static of
+// refalabb: Static is the static library, Dynamic is the dynamic one, the default) or with this bitness of RefalAB (of refalabb
+// itself); they may be nested one in another and may be in a module:
 //     (Libs 'raylib' 'm')
 //     (Windows (Libs 'opengl32' 'gdi32' 'winmm') (LibDirs 'F:\\raylib\\lib'))
 //     (Debug (CFlags '-fsanitize=address') (LFlags '-fsanitize=address'))
 //     (Windows (Static (LFlags '-Wl,-Bstatic' '-lraylib' '-Wl,-Bdynamic')) (Dynamic (Libs 'raylibdll')))
-// The sections (Bits32 ...) and (Bits64 ...) are used only if RefalAB (refalabb itself) is 32-bit or 64-bit.
 // The entry (Module 'file' entries ...) has the options of one module ('file' is a name with the extension: 'gui.c' or 'util.ref'
 // from Modules or CModules): CFlags and IncludeDirs for a module in C, LLFlags for a RefalAB module.
 //     (Module 'gui.c' (CFlags = Plain '-Wall' '-O3') (Windows (CFlags '-DWIN_GUI')))
@@ -297,7 +297,7 @@ $FUNC Unplaced
     (s.L s.C e.A) e.R = (e.A) <Unplaced e.R>;
 }
 
-// Is the key a section of this platform, mode and library of RefalAB (Static or Dynamic): True or False; NONE if it is not a section.
+// Is the key a section of this platform, mode and library of RefalAB (Static or Dynamic) and bitness: True or False; NONE if it is not a section.
 $FUNC Cond
 {
     'posix' = <Same POSIX <Platform>>;
@@ -307,8 +307,8 @@ $FUNC Cond
     'debug' = <Same DEBUG <Cp 'mode'>>;
     'static' = <Same OFF <Cp 'dll'>>;
     'dynamic' = <Same ON <Cp 'dll'>>;
-    'bits32' = <Same 32 <Get_Bits>>;
-    'bits64' = <Same 64 <Get_Bits>>;
+    'bits32' = <Same 32 <Get_Bitness>>;
+    'bits64' = <Same 64 <Get_Bitness>>;
     e.K = NONE;
 }
 
