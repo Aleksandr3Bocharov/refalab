@@ -204,7 +204,7 @@ $FUNC CCommand
 }
 
 // The stamp of a step: a text file whose first line is the command of the step, the second line is the target of
-// clang (the result of clang -dumpmachine, e.g. i686-w64-windows-gnu or x86_64-w64-windows-gnu: the same command gives the
+// clang (the result of clang -dumpmachine and the first line of clang --version, e.g. i686-w64-windows-gnu or x86_64-w64-windows-gnu: the same command gives the
 // objects of 32 or 64 bits depending on which clang is the first in PATH) and the other lines are the text of the source
 // (none for the linker).
 // <Content e.File> is the lines of the stamp (the target and the text of the file) in structure brackets, or NULL if the
@@ -222,7 +222,7 @@ $FUNC Content1
 
 $FUNC TargetLine
 {
-    = ('target: ' <Cp 'triple'>);
+    = ('target: ' <Cp 'triple'> '; ' <Cp 'version'>);
 }
 
 // Asks clang for its target. The full name of it (triple) goes to the stamps. The name <os>-<architecture> (target),
@@ -233,6 +233,8 @@ $FUNC LoadTarget
     =
         <LoadTriple
             <Sh 'clang -dumpmachine > ' <QF <TargetFile 'triple.txt'>> ' 2>&1'>>
+        <LoadVersion
+            <Sh 'clang --version > ' <QF <TargetFile 'version.txt'>> ' 2>&1'>>
         <Copy2 (<TargetFile 'empty.c'>) <Save_File 1 (<TargetFile 'empty.c'>)>>
         <LoadMacros
             <Sh 'clang -dM -E -x c ' <Q <TargetFile 'empty.c'>>
@@ -254,6 +256,19 @@ $FUNC LoadTriple1
 {
     (e.T) e.R Feof = <Rp 'triple' '=' e.T>;
     e.X = <Fail 'cannot read the target of clang'>;
+}
+
+$FUNC LoadVersion
+{
+    0 = <LoadVersion1 <Load_File 1 <TargetFile 'version.txt'>>>;
+    e.N = <Fail 'cannot get the version of clang'>;
+}
+
+// The first line of the output has the version and its vendor.
+$FUNC LoadVersion1
+{
+    (e.V) e.R Feof = <Rp 'version' '=' e.V>;
+    e.X = <Fail 'cannot read the version of clang'>;
 }
 
 $FUNC LoadMacros
