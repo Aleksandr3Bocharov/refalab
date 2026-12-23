@@ -179,7 +179,7 @@ static void get_bitness_(void)
     }
     refal.previous_argument->tag = TAGN;
     refal.previous_argument->info.code = NULL;
-    pcoden(refal.previous_argument, (uint32_t)(sizeof(void *) * 8));
+    pcoden(refal.previous_argument, (uint32_t)(LBLL * 8));
     transplantation(refal.previous_result, refal.previous_argument->previous, refal.previous_argument->next);
 }
 char get_bitness_0[] = {Z3 'G', 'E', 'T', '_', 'B', 'I', 'T', 'N', 'E', 'S', 'S', (char)11};
