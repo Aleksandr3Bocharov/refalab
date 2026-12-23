@@ -255,8 +255,16 @@ $FUNC LoadClang1
 {
     (e.V) e.B ('Target: ' e.T) e.R Feof =
         <Rp 'version' '=' e.V> <Rp 'triple' '=' e.T>
-        <CheckTriple (<NoOSVersion e.T>) (<NoOSVersion <Get_Clang_Target>>)>;
+        <CheckTriple (<NoOSVersion e.T>) (<NoOSVersion <Get_Clang_Target>>)>
+        <CheckThreads e.R>;
     e.X = <Fail 'cannot read the target of clang'>;
+}
+
+// RefalAB needs the thread model posix.
+$FUNC CheckThreads
+{
+    e.B ('Thread model: posix') e.A = ;
+    e.L = <Fail 'RefalAB needs clang with the thread model posix'>;
 }
 
 // clang must be for the same toolchain as the one that built RefalAB.

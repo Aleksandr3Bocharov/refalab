@@ -269,6 +269,8 @@ static void detect_clang(void)
         fail("clang is not found", "clang -v");
     if (target[0] == '\0')
         fail("cannot get the target of clang", "clang -v");
+    if (strcmp(thread_model, "posix") != 0)
+        fail("RefalAB needs clang with the thread model posix, but it is", thread_model);
     detect_target();
     // -DNAME="\"value\"" is understood by sh and by cmd.exe alike
     snprintf(clang_defs, sizeof clang_defs,
@@ -1964,6 +1966,28 @@ static void usage(FILE *f)
                "  help           print this text (also: -h, --help)\n");
 }
 
+// Before the build: a small program with clock_gettime must be compiled and linked with -pthread. It stops a clang
+// without the POSIX threads library, for example the one for MSVC.
+static void probe_threads(void)
+{
+    FILE *f = fopen("thread_probe.c", "w");
+    if (f == NULL)
+        fail("cannot write", "thread_probe.c");
+    fputs("#include <time.h>\n"
+          "int main(void)\n"
+          "{\n"
+          "    struct timespec t;\n"
+          "    return clock_gettime(CLOCK_MONOTONIC, &t);\n"
+          "}\n",
+          f);
+    fclose(f);
+    int status = system("clang " PLATFORM_LFLAGS "-pthread thread_probe.c -o thread_probe" EXE);
+    remove("thread_probe.c");
+    remove("thread_probe" EXE);
+    if (status != 0)
+        fail("RefalAB needs clang with POSIX threads (on Windows MinGW, not MSVC)", "clock_gettime and -pthread");
+}
+
 int main(int argc, char *argv[])
 {
     int last = 0, rebuild = 0; // the last variant to build: 0 - release, 1 - debug (the release one is always built)
@@ -2021,6 +2045,7 @@ int main(int argc, char *argv[])
         }
     }
     detect_clang();
+    probe_threads();
     if (rebuild)
         remove_artifacts();
     build_steps(last);
