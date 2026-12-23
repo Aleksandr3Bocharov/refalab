@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-23
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, quoting and execution of the commands of the operating system.
@@ -12,7 +12,7 @@ $SPEC Line_Break '\n\r';
 // The characters that need no quotes in an argument of a command: on POSIX and Apple and on Windows (the sign =, the comma and the
 // backslash are special for cmd.exe or for sh, so they are not in the sets where they matter).
 $SPEC Safe_Posix ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+=:,@/%';
-$SPEC Safe_Windows ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+:@/\\';
+$SPEC Safe_Windows ['a'..'z'] ['A'..'Z'] ['0'..'9'] '_.-+:@\\';
 // The special characters of cmd.exe.
 $SPEC Cmd_Meta '()%!^"<>&|';
 
