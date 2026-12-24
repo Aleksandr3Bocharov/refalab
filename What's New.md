@@ -5,6 +5,8 @@
 
 **23-12-2026**
 
+`refalab.h` не дает компилировать модуль на Си с директивой чужой среды или без директивы в POSIX и Apple.
+
 `build_refalab` и `refalabb` требуют `clang` с моделью потоков `posix`. Перед сборкой `build_refalab` пробно компонует программу с `clock_gettime`
 и `-pthread`: `clang` для MSVC не подходит.
 

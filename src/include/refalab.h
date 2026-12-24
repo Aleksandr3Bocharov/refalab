@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-16
+// 2026-12-23
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //--------------- file -- REFALAB.H -----------------
@@ -74,6 +74,15 @@
 // The directives are independent and must not be defined together.
 #if defined REFALAB_POSIX && defined REFALAB_APPLE
 #error "REFALAB_POSIX and REFALAB_APPLE cannot be defined together"
+#endif
+
+// The directive must be that of the system for which the module is compiled.
+#if defined REFALAB_APPLE && !defined __APPLE__
+#error "REFALAB_APPLE is only for Apple"
+#elif defined REFALAB_POSIX && (!defined __unix__ || defined __APPLE__)
+#error "REFALAB_POSIX is only for POSIX (on Apple use REFALAB_APPLE)"
+#elif !defined REFALAB_POSIX && !defined REFALAB_APPLE && !defined _WIN32
+#error "define REFALAB_POSIX (on POSIX) or REFALAB_APPLE (on Apple)"
 #endif
 #if defined REFALAB_POSIX
 #define MAX_PATHFILENAME 4096
