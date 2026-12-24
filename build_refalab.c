@@ -244,6 +244,16 @@ static void detect_target(void)
                                                         : defined[6]   ? "arm"
                                                         : pointer == 4 ? "unknown32"
                                                                        : "unknown64";
+    // the flags of this program are for its own system, so clang must build for the same one
+#if defined(REFALAB_APPLE)
+    const char *own_os = "apple";
+#elif defined(REFALAB_POSIX)
+    const char *own_os = "posix";
+#else
+    const char *own_os = "windows";
+#endif
+    if (strcmp(os, own_os) != 0)
+        fail("build_refalab is for another system than clang builds for", os);
     snprintf(target_dir, sizeof target_dir, "%s-%s", os, arch);
 }
 
