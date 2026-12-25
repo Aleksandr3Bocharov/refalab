@@ -1,0 +1,415 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-25
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, the libraries of the entry Use: they are built in the same run and linked with the result.
+$START BBUSE;
+
+$ENTRY Uses, Register, CopyRuntime;
+$EXTERN LIBRARY, NONE, MODULES, True, False, Build1, BaseName, CheckType, Cp, DirName, Exist_Dir, Exist_File, Fail;
+$EXTERN GetAll, LibBase, LibOut, LoadProject, ManifestPath, Path, Platform, ProjPath, Prouts, QF, Real_Path, Rp, Sh;
+$EXTERN Stale, UserLibs, Lower, POSIX, APPLE, WINDOWS;
+$EMPTY NODE;
+
+// <Uses s.K>: builds the libraries of the current manifest and remembers what the result is linked with.
+$FUNC Uses
+{
+    MODULES = ;
+    s.K = <Uses1 <ResolveAll <GetAll ('use') <Cp 'prog'>>>>;
+}
+
+// The paths of all entries are resolved before the first library is loaded: they are relative to the current manifest.
+$FUNC ResolveAll
+{
+    = ;
+    (e.U) e.R = <Resolve1 <ProjPath e.U>> <ResolveAll e.R>;
+}
+
+// An entry is the file of a manifest or a directory with refalab.prj.
+$FUNC Resolve1
+{
+    e.P = <Resolve2 <Exist_Dir e.P> e.P>;
+}
+
+$FUNC Resolve2
+{
+    True e.P = ((e.P) ('refalab.prj'));
+    False e.P = <Resolve3 <Exist_File e.P> e.P>;
+}
+
+$FUNC Resolve3
+{
+    True e.P = ((<DirOf <DirName e.P>>) (<BaseName e.P>));
+    False e.P = <Fail 'there is no manifest of the entry Use: ' e.P>;
+}
+
+$FUNC DirOf
+{
+    = '.';
+    e.D = e.D;
+}
+
+$FUNC Uses1
+{
+    = <SetUse>;
+    e.L =
+        <Uses2 (<Cp 'proj'>) (<Cp 'prj'>) (<Cp 'launch'>) <Rp 'launch' '=' NONE> (<BuildAll e.L>)>;
+}
+
+// Loads the current manifest again after the libraries.
+$FUNC Uses2
+{
+    (e.Dir) (e.Prj) (e.Launch) (e.Ids) =
+        <Rp 'proj' '=' e.Dir>
+        <Rp 'prj' '=' e.Prj>
+        <Rp 'launch' '=' e.Launch>
+        <LoadProject>
+        <CheckType <Cp 'type'>>
+        <SetUse e.Ids>;
+}
+
+// Returns the identifiers of the libraries (the real paths of their manifests).
+$FUNC BuildAll
+{
+    = ;
+    ((e.Dir) (e.Prj)) e.R =
+        <BuildOne (<Real_Path <Path (e.Dir) (e.Prj)>>) (e.Dir) (e.Prj)> <BuildAll e.R>;
+}
+
+$FUNC BuildOne
+{
+    (e.Id) (e.Dir) (e.Prj) = <BuildOne1 <InList (e.Id) <Cp 'stack'>> <HasNode (e.Id) <Cp 'nodes'>> (e.Id) (e.Dir) (e.Prj)>;
+}
+
+$FUNC BuildOne1
+{
+    True s.N (e.Id) (e.Dir) (e.Prj) = <Fail 'the libraries of the entries Use depend on each other: ' e.Id>;
+    False True (e.Id) (e.Dir) (e.Prj) = (e.Id);
+    False False (e.Id) (e.Dir) (e.Prj) =
+        <Rp 'stack' '=' (e.Id) <Cp 'stack'>>
+        <Rp 'proj' '=' e.Dir>
+        <Rp 'prj' '=' e.Prj>
+        <Build1 LIBRARY>
+        <Rp 'stack' '=' <Tail <Cp 'stack'>>>
+        (e.Id);
+}
+
+$FUNC Tail
+{
+    (e.H) e.R = e.R;
+}
+
+$FUNC InList
+{
+    (e.I) e.A (e.I) e.B = True;
+    (e.I) e.L = False;
+}
+
+$FUNC HasNode
+{
+    (e.I) e.A (NODE (e.I) e.N) e.B = True;
+    (e.I) e.L = False;
+}
+
+$FUNC NodeOf
+{
+    (e.I) = <Node2 (e.I) <Cp 'nodes'>>;
+}
+
+$FUNC Node2
+{
+    (e.I) e.A (NODE (e.I) e.N) e.B = e.N;
+}
+
+// Remembers the built library of the current manifest: its type, the file to link with, the file needed at run time,
+// the libraries of its Libs, its LFlags and the libraries of its Use.
+$FUNC Register
+{
+    s.K = <Register1 s.K (<Cp 'type'>)>;
+}
+
+$FUNC Register1
+{
+    LIBRARY (e.T) =
+        <Rp 'nodes' '=' <Cp 'nodes'>
+            (NODE (<Real_Path <ManifestPath>>) (e.T) (<LinkFile e.T <Platform>>) (<LibOut e.T <Platform>>)
+                (<Cp 'lopts'>) (<Cp 'lflags'>) (<UserLibs>) (<Cp 'useids'>) (<Lower <Cp 'name'>>) (<GetAll ('libs') <Cp 'prog'>>))>;
+    s.K (e.T) = ;
+}
+
+$FUNC LinkFile
+{
+    'dynamic' WINDOWS = <Path (<Cp 'proj'>) ('lib') (<Cp 'target'>) ('lib' <LibBase> '.a')>;
+    e.T s.P = <LibOut e.T s.P>;
+}
+
+// The settings of the link from the libraries of the current manifest (e.Ids are those of its Use).
+$FUNC SetUse
+{
+    e.Ids = <SetUse1 (e.Ids) (<Order () e.Ids>) (<LinkSet () e.Ids>)>;
+}
+
+$FUNC SetUse1
+{
+    (e.Ids) (e.Order) (e.Set) =
+        <NoSameNames e.Order>
+        <NoLibsOfUse (e.Order) <GetAll ('libs') <Cp 'prog'>> <LibsOfAll e.Order>>
+        <NoCopies <Statics e.Set> <Absorbed e.Order>>
+        <Rp 'useids' '=' e.Ids>
+        <Rp 'usefiles' '=' <Files (e.Set) e.Order>>
+        <Rp 'uselopts' '=' <Field FOPTS e.Set>>
+        <Rp 'uselflags' '=' <Field FFLAGS e.Set>>
+        <Rp 'useulibs' '=' <Field FULIBS e.Set>>
+        <Rp 'runfiles' '=' <RunFiles e.Order>>;
+}
+
+// All libraries that are reached, a library is before the libraries that it uses.
+$FUNC Order
+{
+    (e.O) = e.O;
+    (e.O) e.R (e.I) = <Order (<Visit (e.I) e.O>) e.R>;
+}
+
+$FUNC Visit
+{
+    (e.I) e.A (e.I) e.B = e.A (e.I) e.B;
+    (e.I) e.O = <Visit1 (e.I) (e.O) <NodeOf (e.I)>>;
+}
+
+$FUNC Visit1
+{
+    (e.I) (e.O) (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) = (e.I) <Order (e.O) e.Deps>;
+}
+
+// The libraries that are linked into the result: a dynamic library already contains its static ones.
+$FUNC LinkSet
+{
+    (e.S) = e.S;
+    (e.S) (e.I) e.R = <LinkSet (<Take (e.I) e.S>) e.R>;
+}
+
+$FUNC Take
+{
+    (e.I) e.A (e.I) e.B = e.A (e.I) e.B;
+    (e.I) e.S = <Take1 (e.I) (e.S) <NodeOf (e.I)>>;
+}
+
+$FUNC Take1
+{
+    (e.I) (e.S) ('static') (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) = <LinkSet (e.S (e.I)) e.Deps>;
+    (e.I) (e.S) (e.T) e.N = e.S (e.I);
+}
+
+$FUNC TypeOfNode
+{
+    (e.I) = <TypeOfNode1 <NodeOf (e.I)>>;
+}
+
+$FUNC TypeOfNode1
+{
+    (e.T) e.N = e.T;
+}
+
+$FUNC Statics
+{
+    = ;
+    (e.I) e.R = <Static1 <TypeOfNode (e.I)> (e.I)> <Statics e.R>;
+}
+
+$FUNC Static1
+{
+    'static' (e.I) = (e.I);
+    e.T (e.I) = ;
+}
+
+// The static libraries that are inside the dynamic ones.
+$FUNC Absorbed
+{
+    = ;
+    (e.I) e.R = <Absorbed1 (<NodeOf (e.I)>)> <Absorbed e.R>;
+}
+
+$FUNC Absorbed1
+{
+    (('dynamic') (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.Name) (e.Libs)) = <Statics <LinkSet () e.Deps>>;
+    (e.N) = ;
+}
+
+// A static library must be only in one binary, else its empty functions are different symbols in different binaries.
+$FUNC NoCopies
+{
+    = ;
+    (e.I) e.A (e.I) e.B =
+        <Fail 'a static library would be copied into two binaries, make it dynamic: ' e.I>;
+    (e.I) e.R = <NoCopies e.R>;
+}
+
+// The files to link with: the dynamic libraries and the static ones of the set.
+$FUNC Files
+{
+    (e.S) = ;
+    (e.S) (e.I) e.R = <File1 <TypeOfNode (e.I)> <InList (e.I) e.S> (e.I)> <Files (e.S) e.R>;
+}
+
+$FUNC File1
+{
+    'static' False (e.I) = ;
+    e.T s.B (e.I) = <Get FLINK <NodeOf (e.I)>>;
+}
+
+$FUNC RunFiles
+{
+    = ;
+    (e.I) e.R = <Run1 <TypeOfNode (e.I)> (e.I)> <RunFiles e.R>;
+}
+
+$FUNC Run1
+{
+    'dynamic' (e.I) = <Get FRUN <NodeOf (e.I)>>;
+    e.T (e.I) = ;
+}
+
+// A field of the static libraries of the set.
+$FUNC Field
+{
+    s.F = ;
+    s.F (e.I) e.R = <Field1 s.F <TypeOfNode (e.I)> (e.I)> <Field s.F e.R>;
+}
+
+$FUNC Field1
+{
+    s.F 'static' (e.I) = <Inner <Get s.F <NodeOf (e.I)>>>;
+    s.F e.T (e.I) = ;
+}
+
+$FUNC Inner
+{
+    (e.X) = e.X;
+}
+
+$EMPTY FLINK, FRUN, FOPTS, FFLAGS, FULIBS;
+
+$FUNC Get
+{
+    FLINK (e.T) (e.L) e.N = (e.L);
+    FRUN (e.T) (e.L) (e.R) e.N = (e.R);
+    FOPTS (e.T) (e.L) (e.R) (e.Op) e.N = (e.Op);
+    FFLAGS (e.T) (e.L) (e.R) (e.Op) (e.Fl) e.N = (e.Fl);
+    FULIBS (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) e.N = (e.U);
+}
+
+// Two libraries with one Name, for example the static and the dynamic one of the same sources, would give the result
+// two copies of their functions; their files would also have one name.
+$FUNC NoSameNames
+{
+    = ;
+    (e.I) e.R = <NoSameName (<NameOf (e.I)>) (e.I) e.R> <NoSameNames e.R>;
+}
+
+$FUNC NoSameName
+{
+    (e.N) (e.I) = ;
+    (e.N) (e.I) (e.J) e.R = <NoSameName1 (e.N) (<NameOf (e.J)>) (e.I) (e.J)> <NoSameName (e.N) (e.I) e.R>;
+}
+
+$FUNC NoSameName1
+{
+    (e.N) (e.N) (e.I) (e.J) = <Fail 'two libraries of the entries Use have one Name: ' e.I ' and ' e.J>;
+    (e.N) (e.M) (e.I) (e.J) = ;
+}
+
+$FUNC NameOf
+{
+    (e.I) = <NameOf1 <NodeOf (e.I)>>;
+}
+
+$FUNC NameOf1
+{
+    (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) = e.N;
+}
+
+// A library of the entries Use cannot be in the entries Libs too (its Name with or without dll and _dbg): the linker
+// could find another variant of it.
+$FUNC NoLibsOfUse
+{
+    (e.Order) = ;
+    (e.Order) (e.L) e.R = <NoLibOfUse (e.L) (<Lower e.L>) e.Order> <NoLibsOfUse (e.Order) e.R>;
+}
+
+$FUNC NoLibOfUse
+{
+    (e.L) (e.Low) = ;
+    (e.L) (e.Low) (e.I) e.R = <NoLibOfUse1 <IsNameOf (e.Low) <NameOf (e.I)>> (e.L) (e.I)> <NoLibOfUse (e.L) (e.Low) e.R>;
+}
+
+$FUNC IsNameOf
+{
+    (e.N) e.N = True;
+    (e.N 'dll') e.N = True;
+    (e.N '_dbg') e.N = True;
+    (e.N 'dll_dbg') e.N = True;
+    (e.L) e.N = False;
+}
+
+$FUNC NoLibOfUse1
+{
+    True (e.L) (e.I) = <Fail 'the library ' e.L ' of the entry Libs is the library of the entry Use ' e.I ', remove it from Libs'>;
+    False (e.L) (e.I) = ;
+}
+
+$FUNC LibsOfAll
+{
+    = ;
+    (e.I) e.R = <LibsOf <NodeOf (e.I)>> <LibsOfAll e.R>;
+}
+
+$FUNC LibsOf
+{
+    (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) = e.Libs;
+}
+
+// The dynamic libraries of a program are copied beside it.
+$FUNC CopyRuntime
+{
+    'program' = <CopyAll <Cp 'runfiles'>>;
+    e.T = ;
+}
+
+$FUNC CopyAll
+{
+    = ;
+    (e.F) e.R = <Copy1 (e.F) (<Path (<Cp 'proj'>) ('bin') (<Cp 'target'>) (<BaseName e.F>)>)> <CopyAll e.R>;
+}
+
+$FUNC Copy1
+{
+    (e.F) (e.T) = <Copy2 <Stale (e.T) (e.F)> (e.F) (e.T)>;
+}
+
+$FUNC Copy2
+{
+    False (e.F) (e.T) = ;
+    True (e.F) (e.T) = <Prouts '  copy      ' e.T> <CopyCheck <Sh <CopyCmd <Platform> (e.F) (e.T)>> (e.T)>;
+}
+
+$FUNC CopyCheck
+{
+    0 (e.T) = ;
+    s.C (e.T) = <Fail 'cannot copy the dynamic library to ' e.T>;
+}
+
+$FUNC CopyCmd
+{
+    WINDOWS (e.F) (e.T) = 'copy /y /b ' <QF <Back e.F>> ' ' <QF <Back e.T>> ' >nul';
+    s.P (e.F) (e.T) = 'cp -f ' <QF e.F> ' ' <QF e.T>;
+}
+
+// cmd.exe understands only backslashes in the paths of copy.
+$FUNC Back
+{
+    = ;
+    '/' e.R = '\\' <Back e.R>;
+    s.C e.R = s.C <Back e.R>;
+}
+$END.

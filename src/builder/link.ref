@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-24
+// 2026-12-25
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the linking of the program.
@@ -39,8 +39,14 @@ $FUNC Link2
 $FUNC LinkDeps
 {
     LIBRARY 'static' = ;
-    LIBRARY 'dynamic' = (<LibFile>) <UserLibs>;
-    s.K e.T = (<LibFile>) (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>) <UserLibs>;
+    LIBRARY 'dynamic' = (<LibFile>) <UserLibs> <UseDeps>;
+    s.K e.T = (<LibFile>) (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>) <UserLibs> <UseDeps>;
+}
+
+// The libraries of the entries Use.
+$FUNC UseDeps
+{
+    = <Cp 'usefiles'> <Cp 'useulibs'>;
 }
 
 $FUNC LinkStamp

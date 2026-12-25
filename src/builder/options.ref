@@ -75,11 +75,14 @@ $FUNC LinkFlags
     s.K =
         (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>)
         ('-L' <Path (<Root>) ('lib')>)
+        <Cp 'usefiles'>
         <Cp 'lopts'>
+        <Cp 'uselopts'>
         ('-lrefalab' <DllTag <Cp 'dll'>> <Suffix>)
         <RunPath <Cp 'dll'> <Platform>>
         <NoCopy <Cp 'dll'> <Platform>>
         <Cp 'lflags'>
+        <Cp 'uselflags'>
         <LinkPlatform <Cp 'dll'> <Platform>>;
 }
 
@@ -118,7 +121,8 @@ $FUNC NoCopy
     s.Y s.P = ;
 }
 
-// The modules of a dynamic library are position independent code (on Windows any code is).
+// The modules of a library are position independent code (on Windows any code is): a static library can be a part of
+// a dynamic one.
 $FUNC Pic
 {
     = <Pic1 <Cp 'type'> <Platform>>;
@@ -126,8 +130,9 @@ $FUNC Pic
 
 $FUNC Pic1
 {
-    'dynamic' s(POSIX APPLE).S = ' -fPIC';
-    e.T = ;
+    'program' s.P = ;
+    e.T s(POSIX APPLE).S = ' -fPIC';
+    e.T s.P = ;
 }
 
 // The arguments of the linker for a dynamic library of the program: it is linked with the dynamic library of RefalAB,
@@ -137,10 +142,13 @@ $FUNC SharedFlags
     =
         <SharedKind <Platform>>
         ('-L' <Path (<Root>) ('lib')>)
+        <Cp 'usefiles'>
         <Cp 'lopts'>
+        <Cp 'uselopts'>
         ('-lrefalabdll' <Suffix>)
         <RunPath ON <Platform>>
-        <Cp 'lflags'>;
+        <Cp 'lflags'>
+        <Cp 'uselflags'>;
 }
 
 $FUNC SharedKind

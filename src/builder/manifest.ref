@@ -21,6 +21,7 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 // apostrophes. Every other atom (a name, a file, a path, an option, a library) is a string in apostrophes.
 //     (Name 'hello')           the name of the program (and of its executable or library); required
 //     (Type 'static')          what is built: 'program' (the default), 'static' or 'dynamic' (a library); not in sections
+//     (Use '../lib/static.prj') libraries of RefalAB: manifests (or directories with refalab.prj), built and linked
 //     (Modules 'hello' 'util') the RefalAB modules: src/hello.ref, src/util.ref (without the extension); required
 //     (CModules 'prim')        the modules of primary functions in C: src/prim.c; optional
 // The options of the compilers and of the linker (optional; a path may be absolute or relative to the directory of
@@ -435,6 +436,7 @@ $FUNC Known
 {
     PROG 'name' = True;
     PROG 'type' = True;
+    PROG 'use' = True;
     PROG 'modules' = True;
     PROG 'cmodules' = True;
     PROG 'includedirs' = True;

@@ -33,6 +33,7 @@
 //   options   the options of the compilers and of the linker.
 //   compile   the compilation of the modules.
 //   link      the linking of the program.
+//   use       the libraries of the entry Use.
 //   stale     the stamps and the times of the files: is a file out of date?
 $START REFALABB;
 
@@ -182,6 +183,7 @@ $FUNC Usage
         <Prouts 'The entry Type of the manifest makes a library instead of a program: (Type \'static\') or (Type \'dynamic\').'>
         <Prouts 'A static library is lib/<target>/lib<name>.a; a dynamic one is lib/<target>/lib<name>dll.so (Apple: .dylib),'>
         <Prouts 'on Windows bin/<target>/<name>dll.dll and lib/<target>/lib<name>dll.a. In the debug mode the names have _dbg.'>
+        <Prouts 'The entry (Use \'../lib\' ...) builds the libraries of these manifests and links them with the result.'>
         <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger is bin/<name>_debugger (release) or bin/<name>_debugger_dbg (debug).'>
         <Prouts ' '>
         <Prouts <ProgName> ' finds the RefalAB system by the place of its own executable: it may be started by a path or through PATH.'>;
