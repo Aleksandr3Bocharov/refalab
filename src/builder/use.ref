@@ -9,7 +9,7 @@ $START BBUSE;
 $ENTRY Uses, Register, CopyRuntime;
 $EXTERN LIBRARY, NONE, MODULES, True, False, Build1, BaseName, CheckType, Cp, DirName, Exist_Dir, Exist_File, Fail;
 $EXTERN GetAll, LibBase, LibOut, LoadProject, ManifestPath, Path, Platform, ProjPath, Prouts, QF, Real_Path, Rp, Sh;
-$EXTERN Stale, UserLibs, Lower, POSIX, APPLE, WINDOWS;
+$EXTERN Src, NULL, Stale, UserLibs, Lower, POSIX, APPLE, WINDOWS;
 $EMPTY NODE;
 
 // <Uses s.K>: builds the libraries of the current manifest and remembers what the result is linked with.
@@ -134,7 +134,7 @@ $FUNC Register1
     LIBRARY (e.T) =
         <Rp 'nodes' '=' <Cp 'nodes'>
             (NODE (<Real_Path <ManifestPath>>) (e.T) (<LinkFile e.T <Platform>>) (<LibOut e.T <Platform>>)
-                (<Cp 'lopts'>) (<Cp 'lflags'>) (<UserLibs>) (<Cp 'useids'>) (<Lower <Cp 'name'>>) (<GetAll ('libs') <Cp 'prog'>>))>;
+                (<Cp 'lopts'>) (<Cp 'lflags'>) (<UserLibs>) (<Cp 'useids'>) (<Lower <Cp 'name'>>) (<GetAll ('libs') <Cp 'prog'>>) (<ModFiles>))>;
     s.K (e.T) = ;
 }
 
@@ -154,6 +154,7 @@ $FUNC SetUse1
 {
     (e.Ids) (e.Order) (e.Set) =
         <NoSameNames e.Order>
+        <NoSameModules <OwnFiles e.Order> <FilesOfAll e.Order>>
         <NoLibsOfUse (e.Order) <GetAll ('libs') <Cp 'prog'>> <LibsOfAll e.Order>>
         <NoCopies <Statics e.Set> <Absorbed e.Order>>
         <Rp 'useids' '=' e.Ids>
@@ -179,7 +180,7 @@ $FUNC Visit
 
 $FUNC Visit1
 {
-    (e.I) (e.O) (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) = (e.I) <Order (e.O) e.Deps>;
+    (e.I) (e.O) (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) (e.Files) = (e.I) <Order (e.O) e.Deps>;
 }
 
 // The libraries that are linked into the result: a dynamic library already contains its static ones.
@@ -197,7 +198,7 @@ $FUNC Take
 
 $FUNC Take1
 {
-    (e.I) (e.S) ('static') (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) = <LinkSet (e.S (e.I)) e.Deps>;
+    (e.I) (e.S) ('static') (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) (e.Files) = <LinkSet (e.S (e.I)) e.Deps>;
     (e.I) (e.S) (e.T) e.N = e.S (e.I);
 }
 
@@ -232,7 +233,7 @@ $FUNC Absorbed
 
 $FUNC Absorbed1
 {
-    (('dynamic') (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.Name) (e.Libs)) = <Statics <LinkSet () e.Deps>>;
+    (('dynamic') (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.Name) (e.Libs) (e.Files)) = <Statics <LinkSet () e.Deps>>;
     (e.N) = ;
 }
 
@@ -326,7 +327,7 @@ $FUNC NameOf
 
 $FUNC NameOf1
 {
-    (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) = e.N;
+    (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) (e.Files) = e.N;
 }
 
 // A library of the entries Use cannot be in the entries Libs too (its Name with or without dll and _dbg): the linker
@@ -366,7 +367,53 @@ $FUNC LibsOfAll
 
 $FUNC LibsOf
 {
-    (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) = e.Libs;
+    (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) (e.Files) = e.Libs;
+}
+
+// The real paths of the files of the modules of the current manifest.
+$FUNC ModFiles
+{
+    = <FilesOf ('.ref') <Cp 'mods'>> <FilesOf ('.c') <Cp 'cmods'>>;
+}
+
+// A module that does not exist is left out, the compilation reports it.
+$FUNC FilesOf
+{
+    (e.X) = ;
+    (e.X) (e.M) e.R = <FileOf <Real_Path <Src e.M e.X>>> <FilesOf (e.X) e.R>;
+}
+
+$FUNC FileOf
+{
+    NULL = ;
+    e.F = (e.F);
+}
+
+// Without libraries there is nothing to compare.
+$FUNC OwnFiles
+{
+    = ;
+    e.Order = <ModFiles>;
+}
+
+$FUNC FilesOfAll
+{
+    = ;
+    (e.I) e.R = <FilesField <NodeOf (e.I)>> <FilesOfAll e.R>;
+}
+
+$FUNC FilesField
+{
+    (e.T) (e.L) (e.R) (e.Op) (e.Fl) (e.U) (e.Deps) (e.N) (e.Libs) (e.Files) = e.Files;
+}
+
+// A module that is both in the result and in a library (or in two libraries) would have two copies of its functions.
+$FUNC NoSameModules
+{
+    = ;
+    (e.F) e.A (e.F) e.B =
+        <Fail 'one module is in two of the program and the libraries of its entries Use: ' e.F>;
+    (e.F) e.R = <NoSameModules e.R>;
 }
 
 // The dynamic libraries of a program are copied beside it.
