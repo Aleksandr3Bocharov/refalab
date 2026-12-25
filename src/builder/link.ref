@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-15
+// 2026-12-24
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the linking of the program.
 $START BBLINK;
 
 $ENTRY Link;
+$EXTERN LIBRARY, SharedFlags, UserLibs;
 $EXTERN LibFile, QF, Flags, MaxCommand, Lengthw, Nrel, Save_File, Feof, Cp, DropFile, ExeName, ExePath, Fail, Initiator, IsNewer, LinkFlags, Out, Path, Prouts, Q, Root, Sh;
 $EXTERN ShowLog, Stale, StampOk, Suffix, TargetLine, WriteStamp, DEBUGGER, PROGRAM, True, False;
 
@@ -23,9 +24,7 @@ $FUNC Link1
 {
     s.K (e.Cmd) =
         <Link2 s.K (e.Cmd)
-            <Stale (<ExePath s.K>) <ObjDeps>
-                (<LibFile>)
-                (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>)>
+            <Stale (<ExePath s.K>) <ObjDeps> <LinkDeps s.K <Cp 'type'>>>
             <StampOk (<LinkStamp s.K>) (e.Cmd) (<TargetLine>)>
             <IsNewer (<ExePath s.K>) (<LinkStamp s.K>)>>;
 }
@@ -36,19 +35,41 @@ $FUNC Link2
     s.K (e.Cmd) s.A s.B s.C = <LinkDo s.K (e.Cmd)>;
 }
 
+// What the result depends on besides the objects.
+$FUNC LinkDeps
+{
+    LIBRARY 'static' = ;
+    LIBRARY 'dynamic' = (<LibFile>) <UserLibs>;
+    s.K e.T = (<LibFile>) (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>) <UserLibs>;
+}
+
 $FUNC LinkStamp
 {
     s.K = <Out <ExeName s.K> '.stamp'>;
 }
 
+// The arguments of the linker; for a static library those of the archiver ar.
 $FUNC LinkArgs
 {
-    s.K = ('-o') (<ExePath s.K>) <ObjDeps> <LinkFlags s.K>;
+    s.K = <LinkArgs1 s.K <Cp 'type'>>;
+}
+
+$FUNC LinkArgs1
+{
+    LIBRARY 'static' = ('rcs') (<ExePath LIBRARY>) <ObjDeps>;
+    LIBRARY 'dynamic' = ('-o') (<ExePath LIBRARY>) <ObjDeps> <SharedFlags>;
+    s.K e.T = ('-o') (<ExePath s.K>) <ObjDeps> <LinkFlags s.K>;
+}
+
+$FUNC LinkTool
+{
+    LIBRARY 'static' = 'ar';
+    s.K e.T = 'clang';
 }
 
 $FUNC LinkCommand
 {
-    s.K = 'clang' <Flags <LinkArgs s.K>> <LinkRedirect s.K>;
+    s.K = <LinkTool s.K <Cp 'type'>> <Flags <LinkArgs s.K>> <LinkRedirect s.K>;
 }
 
 $FUNC LinkRedirect
@@ -78,8 +99,16 @@ $FUNC LinkDo
 {
     s.K (e.Cmd) =
         <Prouts '  link      ' <ExePath s.K>>
+        <DropArchive s.K <Cp 'type'>>
         <DropFile <LinkStamp s.K>>
         <LinkDo2 s.K (e.Cmd) <LinkRun <Nrel (<Count <Lengthw e.Cmd>>) <MaxCommand>> s.K (e.Cmd)>>;
+}
+
+// ar adds to an old archive, so it is removed: a removed module must not stay in the library.
+$FUNC DropArchive
+{
+    LIBRARY 'static' = <DropFile <ExePath LIBRARY>>;
+    s.K e.T = ;
 }
 
 // A command that is too long (many modules) is replaced by a response file of clang with the same arguments.
@@ -108,7 +137,13 @@ $FUNC LinkRsp1
 
 $FUNC LinkRsp2
 {
-    s.K (e.F) = <Sh 'clang ' <Q '@' e.F> <LinkRedirect s.K>>;
+    s.K (e.F) = <LinkRsp3 s.K <Cp 'type'> (e.F)>;
+}
+
+// ar has the key and the name of the archive in the response file too.
+$FUNC LinkRsp3
+{
+    s.K e.T (e.F) = <Sh <LinkTool s.K e.T> ' ' <Q '@' e.F> <LinkRedirect s.K>>;
 }
 
 // An argument in a line of a response file: in double quotes, a backslash before a backslash and a double quote.
@@ -131,6 +166,7 @@ $FUNC LinkLog
 {
     PROGRAM = 'link.log';
     DEBUGGER = 'link_debugger.log';
+    LIBRARY = 'library.log';
 }
 
 $FUNC LinkDo2

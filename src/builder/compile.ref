@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-23
+// 2026-12-24
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the compilation of the modules.
 $START BBCOMPILE;
 
 $ENTRY DoBuild, TargetLine;
+$EXTERN LIBRARY, PROGRAM, DEBUGGER, NONE, ON, OFF, Pic;
 $EXTERN CInclude, CRequired, Cp, DepFiles, DropFile, ExeExt, Exist_Dir, Exist_File, Fail, Flags, GetAll;
 $EXTERN DropOld, LLRequired, Link, LoadProject, Load_File, Make_Dir, ModEntries, ModOpts, ModPlain, ModeDir, Opts;
 $EXTERN Out, OutDir, Path, Prouts, Q, QF, Root, Rp, Save_File, Sh, ShowLog, Src, Stale, StampOk, StdC, StdLL;
@@ -67,14 +68,14 @@ $FUNC DoBuild
 {
     s.K =
         <LoadProject>
+        <CheckType <Cp 'type'>>
         <MkDir <Path (<Cp 'proj'>) ('build')>>
         <MkDir <Path (<Cp 'proj'>) ('build') (<ModeDir>)>>
         <LoadTarget>
         <DropOld <Cp 'command'>>
         <MkDir <Path (<Cp 'proj'>) ('build') (<ModeDir>) (<Cp 'target'>)>>
         <MkDir <OutDir>>
-        <MkDir <Path (<Cp 'proj'>) ('bin')>>
-        <MkDir <Path (<Cp 'proj'>) ('bin') (<Cp 'target'>)>>
+        <MkResult <Cp 'type'> <Platform>>
         <CompileRefs <Cp 'mods'>>
         <CompileCs <Cp 'cmods'>>
         <LinkKind s.K>;
@@ -83,7 +84,42 @@ $FUNC DoBuild
 $FUNC LinkKind
 {
     MODULES = ;
-    s.K = <Link s.K>;
+    s.K = <LinkType s.K <Cp 'type'>>;
+}
+
+$FUNC LinkType
+{
+    s.K 'program' = <Link s.K>;
+    s.K e.T = <Link LIBRARY>;
+}
+
+// A library cannot be run, and a dynamic one is only for the dynamic library of RefalAB.
+$FUNC CheckType
+{
+    'program' = ;
+    e.T = <CheckLib <Cp 'launch'> e.T <Cp 'dll'>>;
+}
+
+$FUNC CheckLib
+{
+    NONE 'dynamic' OFF =
+        <Fail 'a dynamic library is linked only with the dynamic library of RefalAB, --static cannot be used'>;
+    NONE e.T s.Y = ;
+    s.L e.T s.Y = <Fail '--run and --debugger cannot be used with a library'>;
+}
+
+// The directories of the results.
+$FUNC MkResult
+{
+    'program' s.P = <MkTargetDir 'bin'>;
+    'static' s.P = <MkTargetDir 'lib'>;
+    'dynamic' WINDOWS = <MkTargetDir 'bin'> <MkTargetDir 'lib'>;
+    'dynamic' s.P = <MkTargetDir 'lib'>;
+}
+
+$FUNC MkTargetDir
+{
+    e.D = <MkDir <Path (<Cp 'proj'>) (e.D)>> <MkDir <Path (<Cp 'proj'>) (e.D) (<Cp 'target'>)>>;
 }
 
 $FUNC CompileRefs
@@ -143,7 +179,7 @@ $FUNC RefCommand
     e.M =
         <QF <Path (<Root>) ('bin') ('refalabc')>> ' ' <Q <Out e.M>>
         ' ' <Q '-l,-o ' <Q <Out e.M '.o'>>
-            <Flags <ModOpts ('llflags') (<StdLL <Cp 'mode'>>) (e.M '.ref')>> <LLRequired <ModPlain ('llflags') (e.M '.ref')>>>
+            <Flags <ModOpts ('llflags') (<StdLL <Cp 'mode'>>) (e.M '.ref')>> <LLRequired <ModPlain ('llflags') (e.M '.ref')>> <Pic>>
         ' > ' <QF <Out e.M '.log'>>;
 }
 
@@ -195,7 +231,7 @@ $FUNC CompileC3
 $FUNC CCommand
 {
     e.M =
-        'clang' <Flags <ModOpts ('cflags') (<StdC <Cp 'mode'>>) (e.M '.c')>> <CRequired <ModPlain ('cflags') (e.M '.c')>>
+        'clang' <Flags <ModOpts ('cflags') (<StdC <Cp 'mode'>>) (e.M '.c')>> <CRequired <ModPlain ('cflags') (e.M '.c')>> <Pic>
         <Opts ('-I') <GetAll ('includedirs') <ModEntries (e.M '.c') <Cp 'prog'>>> <GetAll ('includedirs') <Cp 'prog'>>>
         <CInclude <ModPlain ('cflags') (e.M '.c')>>
         ' -MMD -MF ' <Q <Out e.M '.c.d'>>

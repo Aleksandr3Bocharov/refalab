@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-23
+// 2026-12-25
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -119,6 +119,7 @@ $FUNC Dispatch
         <Setup s.M (e.D) s.V s.Y s.C>
         <Rp 'prj' '=' <ManifestName e.F>>
         <Rp 'command' '=' s.C>
+        <Rp 'launch' '=' s.L>
         <Command s.C (s.L e.P)>;
 }
 
@@ -161,7 +162,7 @@ $FUNC Usage
         <Prouts '  build      compile the modules and link the program (the default)'>
         <Prouts '  compile    only compile the modules that are out of date'>
         <Prouts '  rebuild    remove all that was built of the program in the current mode, then build it'>
-        <Prouts '  clean      remove the directories build and bin of the program'>
+        <Prouts '  clean      remove the directories build, bin and lib of the program'>
         <Prouts '  new        create a new program in the directory (its name is the name of the program), for example: new hello'>
         <Prouts ' '>
         <Prouts 'By default the program is built in the release mode (optimization; the files are in build/release/<target>/<manifest>).'>
@@ -178,6 +179,9 @@ $FUNC Usage
         <Prouts 'The directory (the default is the current one) must have the manifest (refalab.prj or the file of the option -p) and the folder src.'>
         <Prouts 'A directory that is named like a command (build, compile, rebuild, clean, new) is written with a path: ./build.'>
         <Prouts 'The option -p takes the next word as the name of the manifest, whatever the word is.'>
+        <Prouts 'The entry Type of the manifest makes a library instead of a program: (Type \'static\') or (Type \'dynamic\').'>
+        <Prouts 'A static library is lib/<target>/lib<name>.a; a dynamic one is lib/<target>/lib<name>dll.so (Apple: .dylib),'>
+        <Prouts 'on Windows bin/<target>/<name>dll.dll and lib/<target>/lib<name>dll.a. In the debug mode the names have _dbg.'>
         <Prouts 'The executable is bin/<name> (release) or bin/<name>_dbg (debug); the debugger is bin/<name>_debugger (release) or bin/<name>_debugger_dbg (debug).'>
         <Prouts ' '>
         <Prouts <ProgName> ' finds the RefalAB system by the place of its own executable: it may be started by a path or through PATH.'>;
@@ -211,14 +215,13 @@ $FUNC Execute2
 // so refalabb never removes the directory bin of the RefalAB system itself.
 $FUNC DoClean
 {
-    = <NeedManifest> <Rm ('build')> <Rm ('bin')>;
+    = <NeedManifest> <Rm ('build')> <Rm ('bin')> <Rm ('lib')>;
 }
 
-// <DropOld s.Command>: the command rebuild first removes all that was built of the program (the current manifest) for
 // the current target and mode: the objects and the executable files. The other mode, manifests and targets stay.
 $FUNC DropOld
 {
-    REBUILD = <DropDirs <ModeDir>> <DropExes <Suffix>>;
+    REBUILD = <DropDirs <ModeDir>> <DropResult <Cp 'type'> <Suffix>>;
     s.C = ;
 }
 
@@ -240,6 +243,24 @@ $FUNC DropEmpty
 $FUNC Ignore
 {
     e.X = ;
+}
+
+// What was built by the manifest with the suffix of the mode.
+$FUNC DropResult
+{
+    'program' e.S = <DropExes e.S>;
+    'static' e.S = <DropLib (<Cp 'name'> e.S '.a')>;
+    'dynamic' e.S =
+        <DropLib (<Cp 'name'> 'dll' e.S '.so')>
+        <DropLib (<Cp 'name'> 'dll' e.S '.dylib')>
+        <DropLib (<Cp 'name'> 'dll' e.S '.a')>
+        <DropFile <Path (<Cp 'proj'>) ('bin') (<Cp 'target'>) (<Cp 'name'> 'dll' e.S '.dll')>>;
+}
+
+// A file of the library of the program in lib/<target>.
+$FUNC DropLib
+{
+    (e.F) = <DropFile <Path (<Cp 'proj'>) ('lib') (<Cp 'target'>) ('lib' e.F)>>;
 }
 
 // The program and its debugger with the suffix of the mode.

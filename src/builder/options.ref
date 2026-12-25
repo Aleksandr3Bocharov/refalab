@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-21
+// 2026-12-25
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the options of the compilers and of the linker.
@@ -8,7 +8,9 @@ $START BBOPTIONS;
 
 $ENTRY StdLL, StdC, LLRequired, CRequired, CInclude, LinkFlags, Initiator, IsPlainAtom, ModPlain;
 $ENTRY LibFile, ModEntries, ModOpts, LinkOpts, Opts, Flags;
-$EXTERN Cp, GetAll, Path, Platform, ProjPath, Q, Root, Suffix, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF;
+$ENTRY Pic, SharedFlags, UserLibs;
+$EXTERN LibBase;
+$EXTERN Exist_File, ExePath, ExeName, LIBRARY, True, False, Cp, GetAll, Path, Platform, ProjPath, Q, Root, Suffix, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF;
 $EXTERN Suffix1, EQ, PLAIN, MODULE, Windows, POSIX, APPLE;
 
 // ***************************************************************************
@@ -73,10 +75,10 @@ $FUNC LinkFlags
     s.K =
         (<Path (<Root>) ('lib') ('obj') (<Initiator s.K> <Suffix> '.o')>)
         ('-L' <Path (<Root>) ('lib')>)
+        <Cp 'lopts'>
         ('-lrefalab' <DllTag <Cp 'dll'>> <Suffix>)
         <RunPath <Cp 'dll'> <Platform>>
         <NoCopy <Cp 'dll'> <Platform>>
-        <Cp 'lopts'>
         <LinkPlatform <Cp 'dll'> <Platform>>;
 }
 
@@ -113,6 +115,78 @@ $FUNC NoCopy
 {
     ON POSIX = ('-Wl,-z,nocopyreloc');
     s.Y s.P = ;
+}
+
+// The modules of a dynamic library are position independent code (on Windows any code is).
+$FUNC Pic
+{
+    = <Pic1 <Cp 'type'> <Platform>>;
+}
+
+$FUNC Pic1
+{
+    'dynamic' s(POSIX APPLE).S = ' -fPIC';
+    e.T = ;
+}
+
+// The arguments of the linker for a dynamic library of the program: it is linked with the dynamic library of RefalAB,
+// without an initiator, and all its symbols must be found.
+$FUNC SharedFlags
+{
+    =
+        <SharedKind <Platform>>
+        ('-L' <Path (<Root>) ('lib')>)
+        <Cp 'lopts'>
+        ('-lrefalabdll' <Suffix>)
+        <RunPath ON <Platform>>;
+}
+
+$FUNC SharedKind
+{
+    POSIX =
+        ('-shared') ('-Wl,--no-undefined')
+        ('-Xlinker') ('-soname') ('-Xlinker') ('lib' <LibBase> '.so');
+    APPLE =
+        ('-dynamiclib')
+        ('-Xlinker') ('-install_name') ('-Xlinker') ('@rpath/lib' <LibBase> '.dylib');
+    WINDOWS =
+        ('-shared') ('-Wl,--export-all-symbols')
+        ('-Xlinker') ('--out-implib') ('-Xlinker')
+        (<Path (<Cp 'proj'>) ('lib') (<Cp 'target'>) ('lib' <LibBase> '.a')>);
+}
+
+// The files of the libraries of the manifest that are found in its LibDirs: the program is linked again when one of
+// them changes. Each file is in structure brackets.
+$FUNC UserLibs
+{
+    = <UserDirs (<GetAll ('libs') <Cp 'prog'>>) <GetAll ('libdirs') <Cp 'prog'>>>;
+}
+
+$FUNC UserDirs
+{
+    (e.N) = ;
+    (e.N) (e.D) e.R = <DirLibs (<ProjPath e.D>) e.N> <UserDirs (e.N) e.R>;
+}
+
+$FUNC DirLibs
+{
+    (e.D) = ;
+    (e.D) (e.N) e.R =
+        <IfFile <Path (e.D) ('lib' e.N '.a')>>
+        <IfFile <Path (e.D) ('lib' e.N '.so')>>
+        <IfFile <Path (e.D) ('lib' e.N '.dylib')>>
+        <DirLibs (e.D) e.R>;
+}
+
+$FUNC IfFile
+{
+    e.F = <IfFile1 <Exist_File e.F> e.F>;
+}
+
+$FUNC IfFile1
+{
+    True e.F = (e.F);
+    False e.F = ;
 }
 
 // The file of the library that the program is linked with.

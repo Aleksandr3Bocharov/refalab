@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-23
+// 2026-12-25
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the manifest of the program: the tree, its check and its entries.
@@ -19,7 +19,8 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 // The manifest refalab.prj: data in the form of RefalAB expressions, a list of entries (Key atom ...).
 // Only the keys of the entries, the names of the sections, the sign = and the word Plain are written as words, without
 // apostrophes. Every other atom (a name, a file, a path, an option, a library) is a string in apostrophes.
-//     (Name 'hello')           the name of the program (and of its executable); required
+//     (Name 'hello')           the name of the program (and of its executable or library); required
+//     (Type 'static')          what is built: 'program' (the default), 'static' or 'dynamic' (a library); not in sections
 //     (Modules 'hello' 'util') the RefalAB modules: src/hello.ref, src/util.ref (without the extension); required
 //     (CModules 'prim')        the modules of primary functions in C: src/prim.c; optional
 // The options of the compilers and of the linker (optional; a path may be absolute or relative to the directory of
@@ -28,7 +29,7 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 //                              of the module, then of the program, then <RefalAB>/include; the compiler takes the first header found)
 //     (CFlags '-DX' '-Wextra') the options of the C compiler
 //     (LLFlags '-O1')          the options of clang for the LLVM IR of the RefalAB modules
-//     (LibDirs 'lib')          the directories of libraries: -L<dir>
+//     (LibDirs 'extlib')       the directories of libraries: -L<dir>
 //     (Libs 'raylib' 'm')      the libraries: -lraylib -lm (they are put after the objects and after the RefalAB library)
 //     (LFlags '-fuse-ld=lld')  the options of the linker
 // The options are collected in layers: the standard options of the mode (CFlags: -pipe -Wall -O2; LLFlags: -O2),
@@ -147,8 +148,22 @@ $FUNC Valid1
 // A section contains entries; any other entry contains atoms with a known key.
 $FUNC Valid2
 {
-    True s.X (e.At) (e.K) (e.I) = <Validate s.X e.I>;
+    True s.X (e.At) (e.K) (e.I) = <NoType e.I> <Validate s.X e.I>;
     False s.X (e.At) (e.K) (e.I) = <CheckKey <Known s.X e.K> (e.At) (e.K)> <Valid3 (e.K) <Atoms (e.K) e.I>>;
+}
+
+// The type of the program is one for all platforms and modes: the entry Type cannot be in a section.
+$FUNC NoType
+{
+    = ;
+    (ENTRY s.L s.C (KEY s.KL s.KC e.K) e.I) e.R = <NoType1 <Lower e.K> (s.L s.C)> <NoType e.R>;
+    (e.X) e.R = <NoType e.R>;
+}
+
+$FUNC NoType1
+{
+    'type' (s.L s.C) = <MErr s.L s.C 'the entry Type cannot be in a section'>;
+    e.K (e.At) = ;
 }
 
 $FUNC Valid3
@@ -380,8 +395,25 @@ $FUNC LoadP4
         <Rp 'cmods' '=' e.C>
         <Rp 'prog' '=' e.E>
         <Rp 'lopts' '=' <LinkOpts e.E>>
+        <Rp 'type' '=' <TypeOf <GetAll ('type') e.E>>>
         <CheckMods e.E>;
     (e.E) (e.N) (e.M) (e.C) = <NameFail <LastName () e.E>>;
+}
+
+// The type of the result: program (the default), static or dynamic (a library).
+$FUNC TypeOf
+{
+    = 'program';
+    (e.T) = <TypeOf1 <Lower e.T>>;
+    e.X = <Fail 'the manifest must have only one entry Type with one string: ' <ManifestPath>>;
+}
+
+$FUNC TypeOf1
+{
+    'program' = 'program';
+    'static' = 'static';
+    'dynamic' = 'dynamic';
+    e.T = <Fail 'the type must be \'program\', \'static\' or \'dynamic\', not \'' e.T '\': ' <ManifestPath>>;
 }
 
 // The position of the last entry Name, for the message.
@@ -401,6 +433,7 @@ $FUNC NameFail
 $FUNC Known
 {
     PROG 'name' = True;
+    PROG 'type' = True;
     PROG 'modules' = True;
     PROG 'cmodules' = True;
     PROG 'includedirs' = True;
