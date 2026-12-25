@@ -86,7 +86,7 @@ $FUNC HexDigit
 }
 
 // ***************************************************************************
-// The settings of the run are in the store: root, mode, proj, prj, command, verbose, name, mods, cmods, prog, lopts
+// The settings of the run are in the store: root, mode, proj, prj, command, verbose, name, mods, cmods, prog, lopts, lflags
 // ***************************************************************************
 
 $FUNC Root

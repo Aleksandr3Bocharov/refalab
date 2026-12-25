@@ -7,7 +7,7 @@
 $START BBMANIFEST;
 
 $ENTRY LoadProject, ManifestPath, GetAll;
-$EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, Load_File, Lower, Path, Platform, Get_Bitness, Get_Arch, X86, X86_64, ARM, ARM64, Rp, Same, Shown, TokAll, NONE;
+$EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, LinkFlagsOpts, Load_File, Lower, Path, Platform, Get_Bitness, Get_Arch, X86, X86_64, ARM, ARM64, Rp, Same, Shown, TokAll, NONE;
 $EXTERN RELEASE, DEBUG, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, True, False, NULL, Feof;
 $EXTERN Ferror, Windows, POSIX, APPLE;
 $EMPTY ENTRY, KEY, ATOM, REFMOD, CMOD, PROG, MODC;
@@ -395,6 +395,7 @@ $FUNC LoadP4
         <Rp 'cmods' '=' e.C>
         <Rp 'prog' '=' e.E>
         <Rp 'lopts' '=' <LinkOpts e.E>>
+        <Rp 'lflags' '=' <LinkFlagsOpts e.E>>
         <Rp 'type' '=' <TypeOf <GetAll ('type') e.E>>>
         <CheckMods e.E>;
     (e.E) (e.N) (e.M) (e.C) = <NameFail <LastName () e.E>>;

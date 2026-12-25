@@ -7,7 +7,7 @@
 $START BBOPTIONS;
 
 $ENTRY StdLL, StdC, LLRequired, CRequired, CInclude, LinkFlags, Initiator, IsPlainAtom, ModPlain;
-$ENTRY LibFile, ModEntries, ModOpts, LinkOpts, Opts, Flags;
+$ENTRY LibFile, ModEntries, ModOpts, LinkOpts, LinkFlagsOpts, Opts, Flags;
 $ENTRY Pic, SharedFlags, UserLibs;
 $EXTERN LibBase;
 $EXTERN Exist_File, ExePath, ExeName, LIBRARY, True, False, Cp, GetAll, Path, Platform, ProjPath, Q, Root, Suffix, DEBUGGER, RELEASE, DEBUG, PROGRAM, ON, OFF;
@@ -79,6 +79,7 @@ $FUNC LinkFlags
         ('-lrefalab' <DllTag <Cp 'dll'>> <Suffix>)
         <RunPath <Cp 'dll'> <Platform>>
         <NoCopy <Cp 'dll'> <Platform>>
+        <Cp 'lflags'>
         <LinkPlatform <Cp 'dll'> <Platform>>;
 }
 
@@ -138,7 +139,8 @@ $FUNC SharedFlags
         ('-L' <Path (<Root>) ('lib')>)
         <Cp 'lopts'>
         ('-lrefalabdll' <Suffix>)
-        <RunPath ON <Platform>>;
+        <RunPath ON <Platform>>
+        <Cp 'lflags'>;
 }
 
 $FUNC SharedKind
@@ -295,10 +297,16 @@ $FUNC ModOpts
     (e.K) (e.S) (e.F) = <Fold (e.K) (e.S) <Cp 'prog'> <ModEntries (e.F) <Cp 'prog'>>>;
 }
 
-// The options of the linker: the directories, the libraries and the other options of the program.
+// The options of the linker before the library of RefalAB: the directories and the libraries of the program.
 $FUNC LinkOpts
 {
-    e.E = <OptArgs ('-L') <GetAll ('libdirs') e.E>> <LibArgs <GetAll ('libs') e.E>> <Fold ('lflags') () e.E>;
+    e.E = <OptArgs ('-L') <GetAll ('libdirs') e.E>> <LibArgs <GetAll ('libs') e.E>>;
+}
+
+// The other options of the linker, LFlags: they are after the library of RefalAB.
+$FUNC LinkFlagsOpts
+{
+    e.E = <Fold ('lflags') () e.E>;
 }
 
 // A prefix and a directory for each atom; a relative directory is relative to the directory of the program.
