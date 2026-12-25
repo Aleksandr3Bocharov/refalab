@@ -213,7 +213,7 @@ $FUNC Execute2
     e.N = <Exit e.N>;
 }
 
-// Removes the directories build and bin of the program. Only a directory with the manifest is cleaned,
+// Removes the directories build, bin and lib of the program. Only a directory with the manifest is cleaned,
 // so refalabb never removes the directory bin of the RefalAB system itself.
 $FUNC DoClean
 {
