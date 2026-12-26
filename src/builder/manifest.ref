@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-26
+// 2026-12-27
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the manifest of the program: the tree, its check and its entries.
@@ -234,7 +234,7 @@ $FUNC CheckName1
 {
     NONE (e.At) (e.K) (e.A) = <CheckAscii <IsAscii e.A> (e.At) (e.K)> <CheckNameLength (e.At) (e.K) <Length e.A>> <CheckEdge (e.At) (e.K) (e.A)>;
     s.C (s.L s.P) (e.K) (e.A) =
-        <MErr s.L s.P 'the name "' e.A '" in the entry ' e.K ' has the character ' <Shown s.C>
+        <MErr s.L s.P 'the name "' e.A '" in the entry ' <EntryName e.K> ' has the character ' <Shown s.C>
             ' that cannot be in a name of a file'>;
 }
 
@@ -245,7 +245,7 @@ $FUNC CheckAscii
 {
     True (e.At) (e.K) = ;
     False (s.L s.C) (e.K) =
-        <MErr s.L s.C 'a name in the entry ' e.K ' has a character that is not ASCII (for example a Cyrillic letter): '
+        <MErr s.L s.C 'a name in the entry ' <EntryName e.K> ' has a character that is not ASCII (for example a Cyrillic letter): '
             'the names of the program and of the modules are written only with ASCII characters'>;
 }
 
@@ -266,7 +266,7 @@ $FUNC CheckNameLength
 $FUNC CheckNameLength1
 {
     True (e.A) e.B (e.At) (e.K) = ;
-    False (e.A) e.B (s.L s.C) (e.K) = <MErr s.L s.C 'a name in the entry ' e.K ' is longer than 232 characters'>;
+    False (e.A) e.B (s.L s.C) (e.K) = <MErr s.L s.C 'a name in the entry ' <EntryName e.K> ' is longer than 232 characters'>;
 }
 
 // A space at the beginning or at the end of a name is a mistake that is not seen, and a space or a period at the end
@@ -282,7 +282,7 @@ $FUNC CheckEdge
 $FUNC EdgeFail
 {
     (s.L s.C) (e.K) (e.A) e.W =
-        <MErr s.L s.C 'the name "' e.A '" in the entry ' e.K ' ' e.W ' (it is not allowed in a name of a file)'>;
+        <MErr s.L s.C 'the name "' e.A '" in the entry ' <EntryName e.K> ' ' e.W ' (it is not allowed in a name of a file)'>;
 }
 
 // The first character that cannot be in a name of a file, or NONE.
@@ -373,7 +373,7 @@ $FUNC BareWord
     (s.L s.C) (e.K) (e.W) '=' = (s.L s.C EQ);
     (s.L s.C) (e.K) (e.W) 'plain' = (s.L s.C PLAIN);
     (s.L s.C) (e.K) (e.W) e.Low =
-        <MErr s.L s.C 'the word ' e.W ' in the entry ' e.K ' must be a string in apostrophes (only = and Plain are written without them)'>;
+        <MErr s.L s.C 'the word ' e.W ' in the entry ' <EntryName e.K> ' must be a string in apostrophes (only = and Plain are written without them)'>;
 }
 
 // The atoms of a simple entry with their positions: a string is (s.L s.C e.String), the sign = is (s.L s.C EQ),
@@ -384,7 +384,7 @@ $FUNC Atoms
     (e.K) (ATOM s.L s.C e.A) e.R = (s.L s.C e.A) <Atoms (e.K) e.R>;
     (e.K) (KEY s.L s.C e.W) e.R = <BareWord (s.L s.C) (e.K) (e.W) <Lower e.W>> <Atoms (e.K) e.R>;
     (e.K) (ENTRY s.L s.C e.X) e.R =
-        <MErr s.L s.C 'the entry ' e.K ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug, Static, Dynamic, Bits32, Bits64, X86, X86_64, ARM, ARM64 and the entry Module can'>;
+        <MErr s.L s.C 'the entry ' <EntryName e.K> ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug, Static, Dynamic, Bits32, Bits64, X86, X86_64, ARM, ARM64 and the entry Module can'>;
 }
 
 // (Module file e.Entries): the entries of one module.
@@ -575,7 +575,7 @@ $FUNC Known
 $FUNC CheckKey
 {
     True (e.At) (e.K) = ;
-    False (s.L s.C) (e.K) = <MErr s.L s.C 'the key ' e.K ' is unknown or cannot be used here'>;
+    False (s.L s.C) (e.K) = <MErr s.L s.C 'the key ' <EntryName e.K> ' is unknown or cannot be used here'>;
 }
 
 // The sign = (the replacement of the options) is allowed only in the options of the compilers and of the linker.
@@ -588,7 +588,7 @@ $FUNC CheckEq
 $FUNC NoEq
 {
     (e.K) = ;
-    (e.K) (s.L s.C EQ) e.R = <MErr s.L s.C 'the sign = is allowed only as the first atom of an entry: ' e.K>;
+    (e.K) (s.L s.C EQ) e.R = <MErr s.L s.C 'the sign = is allowed only as the first atom of an entry: ' <EntryName e.K>>;
     (e.K) (e.A) e.R = <NoEq (e.K) e.R>;
 }
 
@@ -608,7 +608,7 @@ $FUNC CheckPlain1
 $FUNC CheckPlain2
 {
     True (e.At) (e.K) = ;
-    False (s.L s.C) (e.K) = <MErr s.L s.C 'the word Plain is allowed only in CFlags and LLFlags, not in ' e.K>;
+    False (s.L s.C) (e.K) = <MErr s.L s.C 'the word Plain is allowed only in CFlags and LLFlags, not in ' <EntryName e.K>>;
 }
 
 $FUNC PlainKey
@@ -627,13 +627,13 @@ $FUNC NoPlain
 $FUNC NoPlain1
 {
     OFF (e.At) (e.K) = ;
-    ON (s.L s.C) (e.K) = <MErr s.L s.C 'the word Plain is allowed only right after the sign = in CFlags and LLFlags: ' e.K>;
+    ON (s.L s.C) (e.K) = <MErr s.L s.C 'the word Plain is allowed only right after the sign = in CFlags and LLFlags: ' <EntryName e.K>>;
 }
 
 $FUNC CheckEq1
 {
     True (e.At) (e.K) = ;
-    False (s.L s.C) (e.K) = <MErr s.L s.C 'the sign = is allowed only in CFlags, LLFlags and LFlags, not in ' e.K>;
+    False (s.L s.C) (e.K) = <MErr s.L s.C 'the sign = is allowed only in CFlags, LLFlags and LFlags, not in ' <EntryName e.K>>;
 }
 
 $FUNC Resettable
@@ -642,6 +642,25 @@ $FUNC Resettable
     'llflags' = True;
     'lflags' = True;
     e.K = False;
+}
+
+// The key of an entry (in lower case) as it is written in the manifest, for the messages; another word stays as it is.
+$FUNC EntryName
+{
+    'name' = 'Name';
+    'type' = 'Type';
+    'use' = 'Use';
+    'srcdir' = 'SrcDir';
+    'modules' = 'Modules';
+    'cmodules' = 'CModules';
+    'module' = 'Module';
+    'includedirs' = 'IncludeDirs';
+    'cflags' = 'CFlags';
+    'llflags' = 'LLFlags';
+    'libdirs' = 'LibDirs';
+    'libs' = 'Libs';
+    'lflags' = 'LFlags';
+    e.K = e.K;
 }
 
 // The entries of the modules: the file must be in Modules or CModules, the keys depend on the kind of the module.
@@ -696,7 +715,7 @@ $FUNC ModKeyOk
 $FUNC CheckModKey
 {
     True (e.At) (e.F) (e.E) = ;
-    False (s.L s.C) (e.F) (e.E) = <MErr s.L s.C 'the key ' e.E ' cannot be used in (Module ' e.F ' ...)'>;
+    False (s.L s.C) (e.F) (e.E) = <MErr s.L s.C 'the key ' <EntryName e.E> ' cannot be used in (Module ' e.F ' ...)'>;
 }
 
 $END.
