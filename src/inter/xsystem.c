@@ -1,12 +1,11 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-26
+// 2026-12-27
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
 //       MO: Arg, System, Exit, Get_env, Get_arch, Get_bitness, Get_clang_target,
-//           Change_dir, Get_current_dir,
-//           Real_Path, List_Dir, Step
+//           Change_dir, Get_current_dir, Real_Path, List_Dir, Step,
 //           X86, X86_64, ARM, ARM64 (empty functions)
 //-------------------------------------
 
@@ -467,8 +466,9 @@ static void list_dir_(void)
     char **names = NULL;
     size_t count = 0;
     const int read_result = read_directory(directory_name, &names, &count);
+    // upshot 3 is only for a lack of free cells (the step is repeated), not of the memory of the system
     if (read_result == 0)
-        refal.upshot = 3;
+        refal_abort_end("List_Dir: malloc or realloc error");
     else if (read_result < 0)
     {
         refal.previous_argument->info.codef = &refalab_null;
@@ -480,7 +480,9 @@ static void list_dir_(void)
         size_t cells = 0;
         for (size_t i = 0; i < count; i++)
             cells += strlen(names[i]) + 2;
-        if (extended_insert_from_free_memory(refal.next_result, cells))
+        // The cells of the function and of the argument are free for the result, the others are inserted
+        const size_t argument_cells = strlen(directory_name) + 1;
+        if (cells <= argument_cells || extended_insert_from_free_memory(refal.next_result, cells - argument_cells))
         {
             T_LINKCB *last = refal.next_result;
             for (size_t i = 0; i < count; i++)
