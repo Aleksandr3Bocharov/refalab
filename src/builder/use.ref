@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-25
+// 2026-12-27
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the libraries of the entry Use: they are built in the same run and linked with the result.
@@ -429,9 +429,23 @@ $FUNC CopyAll
     (e.F) e.R = <Copy1 (e.F) (<Path (<Cp 'proj'>) ('bin') (<Cp 'target'>) (<BaseName e.F>)>)> <CopyAll e.R>;
 }
 
+// A library of the directory of the program may be built right where it would be copied (a dll of Windows is built in
+// bin): copying a file onto itself fails, so it is left as it is.
 $FUNC Copy1
 {
-    (e.F) (e.T) = <Copy2 <Stale (e.T) (e.F)> (e.F) (e.T)>;
+    (e.F) (e.T) = <CopyOther <SameFile (<Real_Path e.F>) <Real_Path e.T>> (e.F) (e.T)>;
+}
+
+$FUNC CopyOther
+{
+    True (e.F) (e.T) = ;
+    False (e.F) (e.T) = <Copy2 <Stale (e.T) (e.F)> (e.F) (e.T)>;
+}
+
+$FUNC SameFile
+{
+    (e.A) e.A = True;
+    (e.A) e.B = False;
 }
 
 $FUNC Copy2
