@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-25
+// 2026-12-26
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, messages and the names of the directories and files of a program.
@@ -86,7 +86,7 @@ $FUNC HexDigit
 }
 
 // ***************************************************************************
-// The settings of the run are in the store: root, mode, proj, prj, command, verbose, name, mods, cmods, prog, lopts, lflags
+// The settings of the run are in the store: root, mode, proj, prj, command, verbose, name, src, mods, cmods, prog, lopts, lflags
 // ***************************************************************************
 
 $FUNC Root
@@ -130,7 +130,7 @@ $FUNC ExeExt1
 // A file of the sources of the program.
 $FUNC Src
 {
-    e.F = <Path (<Cp 'proj'>) ('src') (e.F)>;
+    e.F = <Path (<Cp 'proj'>) (<Cp 'src'>) (e.F)>;
 }
 
 // The build directory of the current mode, of the target of clang (32 and 64 bits, other systems) and of the current

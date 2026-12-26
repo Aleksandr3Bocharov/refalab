@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-23
+// 2026-12-26
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
 //       MO: Arg, System, Exit, Get_env, Get_arch, Get_bitness, Get_clang_target,
 //           Change_dir, Get_current_dir,
-//           Real_Path, Step
+//           Real_Path, List_Dir, Step
 //           X86, X86_64, ARM, ARM64 (empty functions)
 //-------------------------------------
 
@@ -23,8 +23,11 @@
 #include <stdint.h>
 #include <unistd.h>
 #include <errno.h>
+#include <sys/stat.h>
 #if !defined REFALAB_POSIX && !defined REFALAB_APPLE
 #include <windows.h>
+#else
+#include <dirent.h>
 #endif
 #include "refalab.h"
 #include "interface.h"
@@ -373,6 +376,134 @@ static void real_path_(void)
 char real_path_0[] = {Z1 'R', 'E', 'A', 'L', '_', 'P', 'A', 'T', 'H', (char)9};
 G_L_B uint8_t refalab_real_path = '\122';
 void (*real_path_1)(void) = real_path_;
+
+// Adds the name to the growing array of names; 0 when there is no memory.
+static int add_name(char ***names, size_t *count, size_t *capacity, const char *name)
+{
+    if (*count == *capacity)
+    {
+        const size_t new_capacity = *capacity == 0 ? 16 : *capacity * 2;
+        char **new_names = realloc(*names, new_capacity * sizeof(char *));
+        if (new_names == NULL)
+            return 0;
+        *names = new_names;
+        *capacity = new_capacity;
+    }
+    char *copy = malloc(strlen(name) + 1);
+    if (copy == NULL)
+        return 0;
+    strcpy(copy, name);
+    (*names)[(*count)++] = copy;
+    return 1;
+}
+
+static int compare_names(const void *first, const void *second)
+{
+    return strcmp(*(char *const *)first, *(char *const *)second);
+}
+
+// The names of the files (not of the directories) of the directory: 1 on success, 0 when there is no memory,
+// -1 when the name is empty, is not of a directory or the directory cannot be read.
+static int read_directory(const char *directory_name, char ***names, size_t *count)
+{
+    size_t capacity = 0;
+    int ok = 1;
+    // On Windows the pattern of an empty name is the root of the disk, so it is checked on every platform.
+    if (*directory_name == '\0')
+        return -1;
+#if defined REFALAB_POSIX || defined REFALAB_APPLE
+    DIR *directory = opendir(directory_name);
+    if (directory == NULL)
+        return -1;
+    const struct dirent *entry;
+    // readdir returns NULL both at the end and on an error, only an error sets errno
+    while (ok == 1 && (errno = 0, entry = readdir(directory)) != NULL)
+    {
+        char file_name[2 * MAX_PATHFILENAME + 2];
+        struct stat info;
+        snprintf(file_name, sizeof(file_name), "%s/%s", directory_name, entry->d_name);
+        // A removed file and a broken link are not files; another failure must not lose the file silently
+        if (stat(file_name, &info) != 0)
+            ok = errno == ENOENT || errno == ELOOP ? 1 : -1;
+        else if (S_ISREG(info.st_mode))
+            ok = add_name(names, count, &capacity, entry->d_name);
+    }
+    if (ok == 1 && errno != 0)
+        ok = -1;
+    closedir(directory);
+#else
+    char pattern[MAX_PATHFILENAME + 3];
+    snprintf(pattern, sizeof(pattern), "%s\\*", directory_name);
+    WIN32_FIND_DATAA data;
+    HANDLE find = FindFirstFileA(pattern, &data);
+    // the root of an empty disk has no entries at all, even "." and ".."
+    if (find == INVALID_HANDLE_VALUE)
+        return GetLastError() == ERROR_FILE_NOT_FOUND ? 1 : -1;
+    do
+    {
+        if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+            ok = add_name(names, count, &capacity, data.cFileName);
+    } while (ok == 1 && FindNextFileA(find, &data));
+    if (ok == 1 && GetLastError() != ERROR_NO_MORE_FILES)
+        ok = -1;
+    FindClose(find);
+#endif
+    return ok;
+}
+
+// List_Dir: <List_Dir e.DirName> - the names of the files of the directory, each one in structure brackets, sorted by
+// the codes of the characters; empty when there are no files; the symbol NULL when the name is empty, is not of a
+// directory or the directory cannot be read.
+static void list_dir_(void)
+{
+    T_LINKCB *current_argument = refal.previous_argument->next;
+    char directory_name[MAX_PATHFILENAME + 1];
+    current_argument = get_string_expression(directory_name, MAX_PATHFILENAME, current_argument, refal.next_argument);
+    if (current_argument != refal.next_argument)
+    {
+        refal.upshot = 2;
+        return;
+    }
+    char **names = NULL;
+    size_t count = 0;
+    const int read_result = read_directory(directory_name, &names, &count);
+    if (read_result == 0)
+        refal.upshot = 3;
+    else if (read_result < 0)
+    {
+        refal.previous_argument->info.codef = &refalab_null;
+        transplantation(refal.previous_result, refal.previous_argument->previous, refal.previous_argument->next);
+    }
+    else if (count != 0)
+    {
+        qsort(names, count, sizeof(char *), compare_names);
+        size_t cells = 0;
+        for (size_t i = 0; i < count; i++)
+            cells += strlen(names[i]) + 2;
+        if (extended_insert_from_free_memory(refal.next_result, cells))
+        {
+            T_LINKCB *last = refal.next_result;
+            for (size_t i = 0; i < count; i++)
+            {
+                T_LINKCB *left_bracket = last->next;
+                T_LINKCB *right_bracket = set_string_expression(names[i], left_bracket)->next;
+                left_bracket->tag = TAGLB;
+                left_bracket->info.codep = right_bracket;
+                right_bracket->tag = TAGRB;
+                right_bracket->info.codep = left_bracket;
+                last = right_bracket;
+            }
+            transplantation(refal.previous_result, refal.next_result, last->next);
+        }
+    }
+    for (size_t i = 0; i < count; i++)
+        free(names[i]);
+    free(names);
+    return;
+}
+char list_dir_0[] = {Z0 'L', 'I', 'S', 'T', '_', 'D', 'I', 'R', (char)8};
+G_L_B uint8_t refalab_list_dir = '\122';
+void (*list_dir_1)(void) = list_dir_;
 
 // Step: <Step> - the number of the finished steps of the current process (the field step
 // of the status table). FAIL when there is an argument.
