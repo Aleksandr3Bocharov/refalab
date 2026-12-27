@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-13
+// 2026-12-27
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the lines of the manifest into terms with their positions.
@@ -20,7 +20,7 @@ $SPEC Utf8_Tail ['\x80'..'\xbf'];
 
 // The lines into the terms: each line is read separately, so that a string cannot go over the end of a line.
 // Every term keeps its position: the number of the line and of the column (from 1), for the messages. s.N is the number
-// of the first of the lines. The result ends with BAD s.Line s.Column e.Message if there is a mistake.
+// of the first of the lines. A line with a mistake ends with BAD s.Line s.Column e.Message, the next lines are read.
 // A byte order mark of UTF-8 (some editors of Windows write it) is skipped.
 $FUNC TokAll
 {
@@ -31,7 +31,6 @@ $FUNC TokAll
 
 $FUNC TokAll1
 {
-    s.N (e.R) e.T (BAD e.M) = e.T (BAD e.M);
     s.N (e.R) e.T = e.T <TokAll <Add (s.N) 1> e.R>;
 }
 

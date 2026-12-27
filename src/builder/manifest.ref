@@ -9,7 +9,7 @@ $START BBMANIFEST;
 $ENTRY LoadProject, ManifestPath, GetAll;
 $EXTERN Length, Len, Symb, Cp, Fail, IsPlainAtom, LinkOpts, LinkFlagsOpts, Load_File, Lower, Path, Platform, Get_Bitness, Get_Arch, X86, X86_64, ARM, ARM64, Rp, Same, Shown, TokAll, NONE;
 $EXTERN RELEASE, DEBUG, ON, OFF, OPEN, CLOSE, BAD, WORD, STR, EQ, PLAIN, MODULE, True, False, NULL, Feof;
-$EXTERN Ferror, List_Dir, Windows, POSIX, APPLE;
+$EXTERN Exit, ProgName, Prouts, Ferror, List_Dir, Windows, POSIX, APPLE;
 $EMPTY ENTRY, KEY, ATOM, REFMOD, CMOD, PROG, MODC;
 // The ASCII characters (the codes 0..127).
 $SPEC Ascii ['\0'..'\x7f'];
@@ -68,7 +68,7 @@ $SPEC Bad_Name_Char ['\0'..'\x1f'] '/\\:*?"<>|';
 
 $FUNC LoadProject
 {
-    = <LoadP1 <Load_File 1 <ManifestPath>>>;
+    = <Rp 'errs' '='> <LoadP1 <Load_File 1 <ManifestPath>>>;
 }
 
 $FUNC ManifestPath
@@ -79,14 +79,52 @@ $FUNC ManifestPath
 $FUNC LoadP1
 {
     e.M NULL = <Fail 'cannot read the manifest ' <ManifestPath> ': ' e.M>;
-    e.L Feof = <LoadP2 <Top <TokAll 1 e.L>>>;
+    e.L Feof = <LoadLex <TokAll 1 e.L>>;
     e.L Ferror e.C = <Fail 'error while reading the manifest ' <ManifestPath>>;
 }
 
+// The mistakes of the strings and words of all lines are reported before the check of the parentheses, which
+// would give false messages after a line that is not read to its end.
+$FUNC LoadLex
+{
+    e.T = <LexErrors e.T> <ShowErrs> <LoadP2 <Top e.T>>;
+}
+
+$FUNC LexErrors
+{
+    = ;
+    (BAD s.L s.C e.M) e.R = <MErr s.L s.C e.M> <LexErrors e.R>;
+    (e.X) e.R = <LexErrors e.R>;
+}
+
 // A mistake in the manifest at the position s.Line s.Column: the message begins with path:line:column:.
+// The mistake is remembered, the check goes on.
 $FUNC MErr
 {
-    s.L s.C e.M = <Fail <ManifestPath> ':' <Symb 10 s.L> ':' <Symb 10 s.C> ': ' e.M>;
+    s.L s.C e.M = <AddErr <ManifestPath> ':' <Symb 10 s.L> ':' <Symb 10 s.C> ': ' e.M>;
+}
+
+$FUNC AddErr
+{
+    e.M = <Rp 'errs' '=' <Cp 'errs'> (e.M)>;
+}
+
+// Prints all the remembered mistakes and stops, if there are any.
+$FUNC ShowErrs
+{
+    = <ShowErrs1 <Cp 'errs'>>;
+}
+
+$FUNC ShowErrs1
+{
+    = ;
+    e.E = <PrintErrs <ProgName> () e.E> <Exit 1>;
+}
+
+$FUNC PrintErrs
+{
+    e.P () = ;
+    e.P () (e.M) e.R = <Prouts e.P ': error: ' <Shown e.M>> <PrintErrs e.P () e.R>;
 }
 
 // The terms into the tree of the manifest: a sequence of (ENTRY s.L s.C e.Items); an item is (KEY s.L s.C e.Word),
@@ -94,7 +132,6 @@ $FUNC MErr
 $FUNC Top
 {
     = ;
-    (BAD e.M) = (BAD e.M);
     (OPEN s.L s.C) e.R = <Top1 (s.L s.C) <Items (s.L s.C) () e.R>>;
     (s.T s.L s.C e.X) e.R =
         (BAD s.L s.C 'an entry must begin with the parenthesis ( and there is no entry outside the parentheses');
@@ -112,7 +149,6 @@ $FUNC Items
 {
     (e.O) (e.A) = (BAD e.O 'this parenthesis is not closed');
     (e.O) (e.A) (CLOSE e.P) e.R = (e.A) e.R;
-    (e.O) (e.A) (BAD e.M) = (BAD e.M);
     (e.O) (e.A) (WORD e.W) e.R = <Items (e.O) (e.A (KEY e.W)) e.R>;
     (e.O) (e.A) (STR e.S) e.R = <Items (e.O) (e.A (ATOM e.S)) e.R>;
     (e.O) (e.A) (OPEN e.P) e.R = <Items2 (e.O) (e.A) (e.P) <Items (e.P) () e.R>>;
@@ -126,8 +162,8 @@ $FUNC Items2
 
 $FUNC LoadP2
 {
-    e.A (BAD s.L s.C e.M) = <MErr s.L s.C e.M>;
-    e.T = <Validate PROG e.T> <LoadP3 (<Flatten e.T>)>;
+    e.A (BAD s.L s.C e.M) = <MErr s.L s.C e.M> <ShowErrs>;
+    e.T = <Validate PROG e.T> <ShowErrs> <LoadP3 (<Flatten e.T>)>;
 }
 
 // ---------------------------------------------------------------------------
@@ -139,9 +175,9 @@ $FUNC Validate
 {
     s.X = ;
     s.X (ENTRY s.L s.C (KEY s.KL s.KC e.K) e.I) e.R = <Valid1 s.X (s.L s.C) (<Lower e.K>) (e.I)> <Validate s.X e.R>;
-    s.X (ENTRY s.L s.C e.Y) e.R = <MErr s.L s.C 'an entry must begin with a key, a word without apostrophes'>;
-    s.X (ATOM s.L s.C e.A) e.R = <MErr s.L s.C 'only entries are allowed here, not the string ' e.A>;
-    s.X (KEY s.L s.C e.A) e.R = <MErr s.L s.C 'only entries are allowed here, not the word ' e.A>;
+    s.X (ENTRY s.L s.C e.Y) e.R = <MErr s.L s.C 'an entry must begin with a key, a word without apostrophes'> <Validate s.X e.R>;
+    s.X (ATOM s.L s.C e.A) e.R = <MErr s.L s.C 'only entries are allowed here, not the string ' e.A> <Validate s.X e.R>;
+    s.X (KEY s.L s.C e.A) e.R = <MErr s.L s.C 'only entries are allowed here, not the word ' e.A> <Validate s.X e.R>;
 }
 
 $FUNC Valid1
@@ -155,7 +191,7 @@ $FUNC Valid1
 $FUNC Valid2
 {
     True s.X (e.At) (e.K) (e.I) = <NoType e.I> <Validate s.X e.I>;
-    False s.X (e.At) (e.K) (e.I) = <CheckKey <Known s.X e.K> (e.At) (e.K)> <Valid3 (e.K) <Atoms (e.K) e.I>>;
+    False s.X (e.At) (e.K) (e.I) = <CheckKey <Known s.X e.K> (e.At) (e.K) e.I>;
 }
 
 // The type of the program and the directory of its sources are one for all platforms and modes: the entries Type and
@@ -196,7 +232,7 @@ $FUNC SplitDir
 $FUNC CheckParts
 {
     (e.At) = ;
-    (s.L s.C) () e.R = <MErr s.L s.C 'an empty part of the path in the entry SrcDir'>;
+    (s.L s.C) () e.R = <MErr s.L s.C 'an empty part of the path in the entry SrcDir'> <CheckParts (s.L s.C) e.R>;
     (e.At) (e.A) e.R = <CheckName (e.At) ('srcdir') (e.A)> <CheckParts (e.At) e.R>;
 }
 
@@ -384,7 +420,7 @@ $FUNC Atoms
     (e.K) (ATOM s.L s.C e.A) e.R = (s.L s.C e.A) <Atoms (e.K) e.R>;
     (e.K) (KEY s.L s.C e.W) e.R = <BareWord (s.L s.C) (e.K) (e.W) <Lower e.W>> <Atoms (e.K) e.R>;
     (e.K) (ENTRY s.L s.C e.X) e.R =
-        <MErr s.L s.C 'the entry ' <EntryName e.K> ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug, Static, Dynamic, Bits32, Bits64, X86, X86_64, ARM, ARM64 and the entry Module can'>;
+        <MErr s.L s.C 'the entry ' <EntryName e.K> ' cannot contain entries: only the sections Posix, Apple, Windows, Release, Debug, Static, Dynamic, Bits32, Bits64, X86, X86_64, ARM, ARM64 and the entry Module can'> <Atoms (e.K) e.R>;
 }
 
 // (Module file e.Entries): the entries of one module.
@@ -424,13 +460,15 @@ $FUNC LoadP4
         <Rp 'src' '=' <SrcOf <GetAll ('srcdir') e.E>>>
         <Rp 'mods' '=' <Expand ('.ref') e.M>>
         <Rp 'cmods' '=' <Expand ('.c') e.C>>
+        <ShowErrs>
         <Rp 'prog' '=' e.E>
         <Rp 'lopts' '=' <LinkOpts e.E>>
         <Rp 'lflags' '=' <LinkFlagsOpts e.E>>
         <Rp 'type' '=' <TypeOf <GetAll ('type') e.E>>>
         <CheckFound (<Cp 'type'>) (<Cp 'mods'>) (<Cp 'cmods'>)>
-        <CheckMods e.E>;
-    (e.E) (e.N) (e.M) (e.C) = <NameFail <LastName () e.E>>;
+        <CheckMods e.E>
+        <ShowErrs>;
+    (e.E) (e.N) (e.M) (e.C) = <NameFail <LastName () e.E>> <ShowErrs>;
 }
 
 // The list of the modules: the atom '*' is all the files of the directory of the sources with the extension e.E.
@@ -472,7 +510,7 @@ $FUNC OtherCase
 
 $FUNC CaseFail
 {
-    (e.E) e.N = <Fail 'the extension of the file \"' e.N '\" must be in lower case (' e.E '): ' <ManifestPath>>;
+    (e.E) e.N = <AddErr 'the extension of the file \"' e.N '\" must be in lower case (' e.E '): ' <ManifestPath>>;
 }
 
 // The same checks as of a name written in the manifest (see CheckName).
@@ -491,7 +529,7 @@ $FUNC Pick2
 {
     NONE True True (True e.X) (e.E) (e.N) = (e.N);
     s.B s.A s.G (e.X) (e.E) (e.N) =
-        <Fail 'the name of the file \"' e.N e.E '\" cannot be a name of a module: ' <ManifestPath>>;
+        <AddErr 'the name of the file \"' e.N e.E '\" cannot be a name of a module: ' <ManifestPath>>;
 }
 
 $FUNC EdgeOk
@@ -574,8 +612,8 @@ $FUNC Known
 
 $FUNC CheckKey
 {
-    True (e.At) (e.K) = ;
-    False (s.L s.C) (e.K) = <MErr s.L s.C 'the key ' <EntryName e.K> ' is unknown or cannot be used here'>;
+    True (e.At) (e.K) e.I = <Valid3 (e.K) <Atoms (e.K) e.I>>;
+    False (s.L s.C) (e.K) e.I = <MErr s.L s.C 'the key ' <EntryName e.K> ' is unknown or cannot be used here'>;
 }
 
 // The sign = (the replacement of the options) is allowed only in the options of the compilers and of the linker.
@@ -588,7 +626,7 @@ $FUNC CheckEq
 $FUNC NoEq
 {
     (e.K) = ;
-    (e.K) (s.L s.C EQ) e.R = <MErr s.L s.C 'the sign = is allowed only as the first atom of an entry: ' <EntryName e.K>>;
+    (e.K) (s.L s.C EQ) e.R = <MErr s.L s.C 'the sign = is allowed only as the first atom of an entry: ' <EntryName e.K>> <NoEq (e.K) e.R>;
     (e.K) (e.A) e.R = <NoEq (e.K) e.R>;
 }
 

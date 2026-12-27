@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-25
+// 2026-12-27
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the compilation of the modules.
@@ -13,17 +13,34 @@ $EXTERN CInclude, CRequired, Cp, DepFiles, DropFile, ExeExt, Exist_Dir, Exist_Fi
 $EXTERN DropOld, LLRequired, Link, LoadProject, Load_File, Make_Dir, ModEntries, ModOpts, ModPlain, ModeDir, Opts;
 $EXTERN Out, OutDir, Path, Prouts, Q, QF, Root, Rp, Save_File, Sh, ShowLog, Src, Stale, StampOk, StdC, StdLL;
 $EXTERN Suffix, WriteStamp, True, False, NULL, Feof, Ferror, MODULES;
-$EXTERN Platform, Windows, POSIX, APPLE, Get_Arch, Get_Bitness, Get_Clang_Target, X86, X86_64, ARM, ARM64;
+$EXTERN ProgName, Shown, Platform, Windows, POSIX, APPLE, Get_Arch, Get_Bitness, Get_Clang_Target, X86, X86_64, ARM, ARM64;
 
-$FUNC Need
+// A module that cannot be compiled does not stop the others: it is remembered, and the build stops after all of them.
+$FUNC AddFailed
 {
-    e.F = <Need1 <Exist_File e.F> e.F>;
+    e.M = <Rp 'failed' '=' <Cp 'failed'> (e.M)>;
 }
 
-$FUNC Need1
+$FUNC CheckFailed
 {
-    True e.F = ;
-    False e.F = <Fail 'the file does not exist: "' e.F '"'>;
+    = <CheckFailed1 <Cp 'failed'>>;
+}
+
+$FUNC CheckFailed1
+{
+    = ;
+    e.F = <Fail 'compilation failed: ' <Names e.F>>;
+}
+
+$FUNC Names
+{
+    (e.M) = e.M;
+    (e.M) e.R = e.M ', ' <Names e.R>;
+}
+
+$FUNC NoFile
+{
+    e.F = <Prouts <ProgName> ': error: the file does not exist: "' <Shown <Src e.F>> '"'> <AddFailed e.F>;
 }
 
 // Copies a text file, the sources are copied to the build directory because the compiler writes
@@ -88,8 +105,10 @@ $FUNC Build1
         <MkDir <Path (<Cp 'proj'>) ('build') (<ModeDir>) (<Cp 'target'>)>>
         <MkDir <OutDir>>
         <MkResult <Cp 'type'> <Platform>>
+        <Rp 'failed' '='>
         <CompileRefs <Cp 'mods'>>
         <CompileCs <Cp 'cmods'>>
+        <CheckFailed>
         <LinkKind s.K>
         <After s.K>;
 }
@@ -159,9 +178,13 @@ $FUNC CompileRefs
 // another RefalAB system or a source with an old date (an unpacked archive, git checkout) is never missed.
 $FUNC CompileRef
 {
-    e.M =
-        <Need <Src e.M '.ref'>>
-        <CompileRef1 (e.M) (<RefCommand e.M>) <Content <Src e.M '.ref'>>>;
+    e.M = <CompileRef0 <Exist_File <Src e.M '.ref'>> e.M>;
+}
+
+$FUNC CompileRef0
+{
+    True e.M = <CompileRef1 (e.M) (<RefCommand e.M>) <Content <Src e.M '.ref'>>>;
+    False e.M = <NoFile e.M '.ref'>;
 }
 
 $FUNC CompileRef1
@@ -195,7 +218,7 @@ $FUNC CompileRefDo
 $FUNC CompileRef3
 {
     (e.M) (e.Cmd) (e.L) 0 = <WriteStamp (<Out e.M '.o.stamp'>) (e.Cmd) (e.L)>;
-    (e.M) (e.Cmd) (e.L) e.N = <DropFile <Out e.M '.o'>> <ShowLog <Out e.M '.log'>> <Fail 'compilation of ' e.M '.ref failed'>;
+    (e.M) (e.Cmd) (e.L) e.N = <DropFile <Out e.M '.o'>> <ShowLog <Out e.M '.log'>> <AddFailed e.M '.ref'>;
 }
 
 // The command of the compiler of RefalAB for a module.
@@ -218,9 +241,13 @@ $FUNC CompileCs
 // written by clang -MMD -MF) must not be newer than the object file.
 $FUNC CompileC
 {
-    e.M =
-        <Need <Src e.M '.c'>>
-        <CompileC1 (e.M) (<CCommand e.M>) <Content <Src e.M '.c'>>>;
+    e.M = <CompileC0 <Exist_File <Src e.M '.c'>> e.M>;
+}
+
+$FUNC CompileC0
+{
+    True e.M = <CompileC1 (e.M) (<CCommand e.M>) <Content <Src e.M '.c'>>>;
+    False e.M = <NoFile e.M '.c'>;
 }
 
 $FUNC CompileC1
@@ -249,7 +276,7 @@ $FUNC CompileCDo
 $FUNC CompileC3
 {
     (e.M) (e.Cmd) (e.L) 0 = <WriteStamp (<Out e.M '.c.o.stamp'>) (e.Cmd) (e.L)>;
-    (e.M) (e.Cmd) (e.L) e.N = <DropFile <Out e.M '.c.o'>> <ShowLog <Out e.M '.c.log'>> <Fail 'compilation of ' e.M '.c failed'>;
+    (e.M) (e.Cmd) (e.L) e.N = <DropFile <Out e.M '.c.o'>> <ShowLog <Out e.M '.c.log'>> <AddFailed e.M '.c'>;
 }
 
 // The command of clang for a module in C.
