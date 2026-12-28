@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-23
+// 2026-12-27
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -21,6 +21,13 @@
 //     test [all]     run the tests of tests/ with the installed refalabb (all: both variants)
 //     clean          remove build/, bin/, lib/ and include/, and build/ and bin/ of the tests
 //     help           print the usage (also: -h, --help)
+// The option -j N sets the number of modules compiled at the same time (default: the number of processors). It acts
+// only on the build (no command, all, rebuild [all]); the other commands accept it and ignore it.
+//
+// Parallel build. The modules that are out of date are queued and compiled together before the step that needs them
+// (a library or an executable file). Windows runs each command in its own thread, POSIX and Apple in its own process,
+// so no library of threads is needed to compile this program. The output of a command is printed when it ends. After
+// a failed command no other command is started, those that are running are finished.
 //
 // Directories. <target> is <os>-<architecture> of the code that clang builds, for example posix-x86_64; each target
 // has its own files. <os> is windows, apple or posix; <architecture> is x86, x86_64, arm, arm64, unknown32 or unknown64.
@@ -87,6 +94,7 @@
 
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
 #include <direct.h>
+#include <process.h>
 #include <windows.h>
 #define popen _popen
 #define pclose _pclose
@@ -102,6 +110,7 @@
 #define OTHER_PLATFORM_SRC1 "xplatform_posix" // the platform modules of the other platforms are not built
 #define OTHER_PLATFORM_SRC2 "xplatform_apple"
 #elif defined(REFALAB_APPLE)
+#include <sys/wait.h>
 #include <unistd.h>
 #define MKDIR(path) mkdir(path, 0755)
 #define GETCWD(buf, size) getcwd(buf, size)
@@ -115,6 +124,7 @@
 #define OTHER_PLATFORM_SRC1 "xplatform_windows"
 #define OTHER_PLATFORM_SRC2 "xplatform_posix"
 #else
+#include <sys/wait.h>
 #include <unistd.h>
 #define MKDIR(path) mkdir(path, 0755)
 #define GETCWD(buf, size) getcwd(buf, size)
@@ -164,35 +174,35 @@ static void fail(const char *what, const char *path)
 // Print and execute a command; stop the build if it fails.
 // On Windows the command goes to cmd.exe, which takes '/' for an option
 // delimiter, so the slashes of the paths are replaced with backslashes.
-static void run_log(const char *command, const char *log)
+static void native_command(char *cmd, size_t size, const char *command)
 {
-    char cmd[CMD_SIZE];
-    strncpy(cmd, command, sizeof cmd - 1);
-    cmd[sizeof cmd - 1] = '\0';
+    snprintf(cmd, size, "%s", command);
 #if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
     for (char *p = cmd; *p != '\0'; p++)
         if (*p == '/')
             *p = '\\';
 #endif
-    printf("%s\n", cmd);
-    fflush(stdout);
-    if (system(cmd) != 0)
-    {
-        FILE *f = log != NULL ? fopen(log, "r") : NULL;
-        if (f != NULL)
-        {
-            char line[1024];
-            while (fgets(line, sizeof line, f) != NULL)
-                fputs(line, stderr);
-            fclose(f);
-        }
-        fail("command failed", cmd);
-    }
+}
+
+static void print_file(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    if (f == NULL)
+        return;
+    char line[1024];
+    while (fgets(line, sizeof line, f) != NULL)
+        fputs(line, stderr);
+    fclose(f);
 }
 
 static void run(const char *command)
 {
-    run_log(command, NULL);
+    char cmd[CMD_SIZE];
+    native_command(cmd, sizeof cmd, command);
+    printf("%s\n", cmd);
+    fflush(stdout);
+    if (system(cmd) != 0)
+        fail("command failed", cmd);
 }
 
 // Copy the token (up to a white space) from s to dst
@@ -645,9 +655,184 @@ static void end_step(void)
     done_steps++;
 }
 
-// Do the step by one command
+//////////////////////////////////////////////////////////////////////////////
+// The queue of the compilations
+//////////////////////////////////////////////////////////////////////////////
+
+#define MAX_JOBS 64 // the limit of WaitForMultipleObjects
+#define MAX_QUEUE (2 * MAX_FILES)
+
+// The number of the commands run at the same time: the option -j
+static int njobs = 0;
+
+typedef struct
+{
+    step_t step;
+    char log[512]; // the log of the compiler of RefalAB, printed after a failure; empty for clang
+    char out[700]; // the output of the command, printed when it ends
+} job_t;
+
+static job_t *queue[MAX_QUEUE];
+static int nqueue = 0;
+
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+typedef HANDLE process_t;
+
+static unsigned __stdcall job_thread(void *command)
+{
+    return (unsigned)system((const char *)command);
+}
+#else
+typedef pid_t process_t;
+#endif
+
+static int processors(void)
+{
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    long n = (long)info.dwNumberOfProcessors;
+#else
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+    return n < 1 ? 1 : n > MAX_JOBS ? MAX_JOBS : (int)n;
+}
+
+// Add the current step (begin_step has returned 1) to the queue
+static void queue_step(const char *log)
+{
+    if (nqueue >= MAX_QUEUE)
+        fail("too many files", step.output);
+    job_t *job = calloc(1, sizeof *job);
+    if (job == NULL)
+        fail("out of memory", step.output);
+    job->step = step;
+    snprintf(job->log, sizeof job->log, "%s", log);
+    snprintf(job->out, sizeof job->out, "%s.out", step.stamp);
+    queue[nqueue++] = job;
+}
+
+// Start the command of a job; command must stay until the job ends
+static process_t start_job(const job_t *job, char *command, size_t size)
+{
+    char cmd[CMD_SIZE], out[700];
+    native_command(cmd, sizeof cmd, job->step.command);
+    native_command(out, sizeof out, job->out);
+    printf("%s\n", cmd);
+    fflush(stdout);
+    // the stdout of the compiler of RefalAB already goes to its log, here only stderr is taken
+    snprintf(command, size, "%s %s %s%s", cmd, job->log[0] != '\0' ? "2>" : ">", out, job->log[0] != '\0' ? "" : " 2>&1");
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    HANDLE thread = (HANDLE)_beginthreadex(NULL, 0, job_thread, command, 0, NULL);
+    if (thread == NULL)
+        fail("cannot start a thread", cmd);
+    return thread;
+#else
+    pid_t pid = fork();
+    if (pid < 0)
+        fail("cannot start a process", cmd);
+    if (pid == 0)
+    {
+        execl("/bin/sh", "sh", "-c", command, (char *)NULL);
+        _exit(127);
+    }
+    return pid;
+#endif
+}
+
+// Wait for the end of one of the running commands: returns its index, *success is 1 if it has succeeded
+static int wait_job(const process_t *running, int n, int *success)
+{
+#if !defined(REFALAB_POSIX) && !defined(REFALAB_APPLE)
+    DWORD w = WaitForMultipleObjects((DWORD)n, running, FALSE, INFINITE);
+    if (w >= WAIT_OBJECT_0 + (DWORD)n)
+        fail("cannot wait for a command", SELF);
+    int i = (int)(w - WAIT_OBJECT_0);
+    DWORD code = 1;
+    GetExitCodeThread(running[i], &code);
+    CloseHandle(running[i]);
+    *success = code == 0;
+    return i;
+#else
+    for (;;)
+    {
+        int status = 0;
+        pid_t pid = waitpid(-1, &status, 0);
+        if (pid < 0)
+        {
+            if (errno == EINTR)
+                continue;
+            fail("cannot wait for a command", SELF);
+        }
+        for (int i = 0; i < n; i++)
+            if (running[i] == pid)
+            {
+                *success = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+                return i;
+            }
+    }
+#endif
+}
+
+// Compile all the queued modules, at most njobs at the same time; stop the build if a command fails
+static void flush_queue(void)
+{
+    static char commands[MAX_JOBS][CMD_SIZE + 1024];
+    static step_t current; // the step that is being described now is kept
+    process_t running[MAX_JOBS];
+    int job_of[MAX_JOBS], slot_of[MAX_JOBS], used[MAX_JOBS] = {0};
+    int next = 0, n = 0, failed = 0;
+
+    if (nqueue == 0)
+        return;
+    current = step;
+    while (n > 0 || (next < nqueue && !failed))
+    {
+        while (n < njobs && next < nqueue && !failed)
+        {
+            int slot = 0;
+            while (used[slot])
+                slot++;
+            used[slot] = 1;
+            running[n] = start_job(queue[next], commands[slot], sizeof commands[slot]);
+            job_of[n] = next++;
+            slot_of[n++] = slot;
+        }
+        int success = 0;
+        int i = wait_job(running, n, &success);
+        job_t *job = queue[job_of[i]];
+        print_file(job->out);
+        remove(job->out);
+        if (success)
+        {
+            step = job->step;
+            end_step();
+        }
+        else
+        {
+            if (job->log[0] != '\0')
+                print_file(job->log);
+            fprintf(stderr, "build: command failed: %s\n", job->step.command);
+            failed = 1;
+        }
+        used[slot_of[i]] = 0;
+        n--;
+        running[i] = running[n];
+        job_of[i] = job_of[n];
+        slot_of[i] = slot_of[n];
+    }
+    if (failed)
+        exit(1);
+    for (int i = 0; i < nqueue; i++)
+        free(queue[i]);
+    nqueue = 0;
+    step = current;
+}
+
+// Do the step by one command, after all the queued compilations
 static void do_step(void)
 {
+    flush_queue();
     if (begin_step())
     {
         run(step.command);
@@ -667,7 +852,8 @@ static void compile_c(const variant_t *v, const char *flags, const char *src, co
     snprintf(step.source, sizeof step.source, "%s", src);
     snprintf(step.deps, sizeof step.deps, "%s", deps);
     add_input(src);
-    do_step();
+    if (begin_step())
+        queue_step("");
 }
 
 // Copy the header for developers to include/<target>/, only if it differs: the programs of the users are not
@@ -798,8 +984,7 @@ static void compile_ref(const variant_t *v, const char *dir, const char *name, c
     if (begin_step())
     {
         copy_file(src, tmp);
-        run_log(cmd, log);
-        end_step();
+        queue_step(log);
     }
 }
 
@@ -950,7 +1135,8 @@ static void build_dll(const variant_t *v)
         new_step(v, obj, cmd);
         snprintf(step.source, sizeof step.source, "%s", src);
         add_input(src);
-        do_step();
+        if (begin_step())
+            queue_step("");
 #endif
         snprintf(objs[no++], sizeof objs[0], "%s", obj);
         strncat(link, " ", sizeof link - strlen(link) - 1);
@@ -1973,7 +2159,8 @@ static void usage(FILE *f)
                "  uninstall      remove the installation\n"
                "  test [all]     run the tests with the installed refalabb (all: also the debug variant)\n"
                "  clean          remove build, bin, lib and include (also build and bin of the tests)\n"
-               "  help           print this text (also: -h, --help)\n");
+               "  help           print this text (also: -h, --help)\n"
+               "  -j N           build only: compile N modules at the same time (default: the number of processors)\n");
 }
 
 // Before the build: a small program with clock_gettime must be compiled and linked with -pthread. It stops a clang
@@ -2001,6 +2188,28 @@ static void probe_threads(void)
 int main(int argc, char *argv[])
 {
     int last = 0, rebuild = 0; // the last variant to build: 0 - release, 1 - debug (the release one is always built)
+    // the option -j N or -jN may be in any place, it is taken out of the arguments
+    int left = 1;
+    for (int i = 1; i < argc; i++)
+    {
+        if (strncmp(argv[i], "-j", 2) != 0)
+        {
+            argv[left++] = argv[i];
+            continue;
+        }
+        const char *value = argv[i][2] != '\0' ? argv[i] + 2 : i + 1 < argc ? argv[++i] : "";
+        char *end = NULL;
+        long n = strtol(value, &end, 10);
+        if (*value == '\0' || *end != '\0' || n < 1)
+        {
+            usage(stderr);
+            return 2;
+        }
+        njobs = n > MAX_JOBS ? MAX_JOBS : (int)n;
+    }
+    argc = left;
+    if (njobs == 0)
+        njobs = processors();
     if (argc > 1 && strcmp(argv[1], "rebuild") == 0)
     {
         rebuild = 1;
