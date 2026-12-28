@@ -21,7 +21,8 @@
 //     test [all]     run the tests of tests/ with the installed refalabb (all: both variants)
 //     clean          remove build/, bin/, lib/ and include/, and build/ and bin/ of the tests
 //     help           print the usage (also: -h, --help)
-// The option -j N sets the number of modules compiled at the same time (default: the number of processors). It acts
+// The option -j N sets the number of modules compiled at the same time (default: the number of processors, at most 64:
+// a greater value is reduced to 64). It acts
 // only on the build (no command, all, rebuild [all]); the other commands accept it and ignore it.
 //
 // Parallel build. The modules that are out of date are queued and compiled together before the step that needs them
@@ -2160,7 +2161,7 @@ static void usage(FILE *f)
                "  test [all]     run the tests with the installed refalabb (all: also the debug variant)\n"
                "  clean          remove build, bin, lib and include (also build and bin of the tests)\n"
                "  help           print this text (also: -h, --help)\n"
-               "  -j N           build only: compile N modules at the same time (default: the number of processors)\n");
+               "  -j N           build only: compile N modules at the same time, at most 64 (default: the number of processors)\n");
 }
 
 // Before the build: a small program with clock_gettime must be compiled and linked with -pthread. It stops a clang
