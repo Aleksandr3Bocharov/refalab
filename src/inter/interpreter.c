@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-16
+// 2026-12-29
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file interpreter.c  ----------
@@ -887,8 +887,8 @@ void refal_run(T_STATUS_TABLE *status_table) // adress of current state table
                 interpretator_state = REF;
                 break;
             }
-            // here must be check on c-function
-            // if (c) goto CFUNC;
+            // A function symbol: no separate check for a function written in C is needed here,
+            // its code starts with an operator that calls the C function.
             jump_stack_pointer = jump_stack;
             table_elements[1] = temp_board_hole;
             table_elements[2] = right_board_hole;

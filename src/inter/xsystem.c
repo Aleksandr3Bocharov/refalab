@@ -250,57 +250,61 @@ static void system_parallel_(void)
     if (commands == NULL || statuses == NULL)
         refal_abort_end("System_Parallel: malloc error");
     current_argument = first_command;
-    for (size_t i = 0; i < count; i++)
+    bool valid = true;
+    for (size_t i = 0; valid && i < count; i++)
     {
         char command[MAX_COMMAND + 1];
         const T_LINKCB *right_bracket = current_argument->info.codep;
         if (get_string_expression(command, MAX_COMMAND, current_argument->next, right_bracket) != right_bracket)
         {
             refal.upshot = 2;
-            goto done;
+            valid = false;
         }
-        commands[i] = malloc(strlen(command) + 1);
-        if (commands[i] == NULL)
-            refal_abort_end("System_Parallel: malloc error");
-        strcpy(commands[i], command);
-        current_argument = right_bracket->next;
+        else
+        {
+            commands[i] = malloc(strlen(command) + 1);
+            if (commands[i] == NULL)
+                refal_abort_end("System_Parallel: malloc error");
+            strcpy(commands[i], command);
+            current_argument = right_bracket->next;
+        }
     }
     // The cells of the result are taken before the commands are run: when there are no free cells the step is
     // repeated, and the commands must not run twice. A status takes at most 4 cells: ( - N ).
-    if (!extended_insert_from_free_memory(refal.next_result, 4 * count))
-        goto done;
-    if (jobs == 0)
-        jobs = processors();
-    if (jobs > MAX_JOBS)
-        jobs = MAX_JOBS;
-    fflush(stdout); // keep the order of the output of the program and of the commands
-    run_commands(commands, statuses, count, jobs);
-    T_LINKCB *last = refal.next_result;
-    for (size_t i = 0; i < count; i++)
+    if (valid && extended_insert_from_free_memory(refal.next_result, 4 * count))
     {
-        T_LINKCB *left_bracket = last->next;
-        T_LINKCB *cell = left_bracket->next;
-        int64_t status = statuses[i];
-        if (status < 0)
+        if (jobs == 0)
+            jobs = processors();
+        if (jobs > MAX_JOBS)
+            jobs = MAX_JOBS;
+        fflush(stdout); // keep the order of the output of the program and of the commands
+        run_commands(commands, statuses, count, jobs);
+        T_LINKCB *last = refal.next_result;
+        for (size_t i = 0; i < count; i++)
         {
-            cell->tag = TAGO;
+            T_LINKCB *left_bracket = last->next;
+            T_LINKCB *cell = left_bracket->next;
+            int64_t status = statuses[i];
+            if (status < 0)
+            {
+                cell->tag = TAGO;
+                cell->info.code = NULL;
+                cell->info.infoc = '-';
+                cell = cell->next;
+                status = -status;
+            }
+            cell->tag = TAGN;
             cell->info.code = NULL;
-            cell->info.infoc = '-';
-            cell = cell->next;
-            status = -status;
+            pcoden(cell, (uint32_t)status);
+            T_LINKCB *right_bracket = cell->next;
+            left_bracket->tag = TAGLB;
+            left_bracket->info.codep = right_bracket;
+            right_bracket->tag = TAGRB;
+            right_bracket->info.codep = left_bracket;
+            last = right_bracket;
         }
-        cell->tag = TAGN;
-        cell->info.code = NULL;
-        pcoden(cell, (uint32_t)status);
-        T_LINKCB *right_bracket = cell->next;
-        left_bracket->tag = TAGLB;
-        left_bracket->info.codep = right_bracket;
-        right_bracket->tag = TAGRB;
-        right_bracket->info.codep = left_bracket;
-        last = right_bracket;
+        transplantation(refal.previous_result, refal.next_result, last->next);
     }
-    transplantation(refal.previous_result, refal.next_result, last->next);
-done:
     for (size_t i = 0; i < count; i++)
         free(commands[i]);
     free(commands);
