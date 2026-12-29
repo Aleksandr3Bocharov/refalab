@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-27
+// 2026-12-29
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2199,9 +2199,8 @@ int main(int argc, char *argv[])
             continue;
         }
         const char *value = argv[i][2] != '\0' ? argv[i] + 2 : i + 1 < argc ? argv[++i] : "";
-        char *end = NULL;
-        long n = strtol(value, &end, 10);
-        if (*value == '\0' || *end != '\0' || n < 1)
+        const long n = strtol(value, NULL, 10); // a too great number gives LONG_MAX
+        if (value[strspn(value, "0123456789")] != '\0' || *value == '\0' || n < 1)
         {
             usage(stderr);
             return 2;

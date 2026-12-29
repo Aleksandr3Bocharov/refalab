@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-28
+// 2026-12-29
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -90,7 +90,7 @@ $FUNC ParseArgs
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) (e.X) e.R = ERROR 'too many arguments: ' e.X;
 }
 
-// The value of the option -j: a positive number; a number greater than 64 is reduced to 64 by System_All.
+// The value of the option -j: a positive number; a number greater than 64 is reduced to 64 by System_Parallel.
 $FUNC SetJobs
 {
     '0' e.N = <SetJobs1 e.N>;

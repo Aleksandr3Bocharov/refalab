@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-28
+// 2026-12-29
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, quoting and execution of the commands of the operating system.
 $START BBSHELL;
 
 $ENTRY Q, QF, MaxCommand, Sh, ShAll, ShowLog;
-$EXTERN Lengthw, Nrel, Cp, Fail, Load_File, Platform, Prouts, System, System_All, ON, OFF, True, False, NULL, Windows, POSIX, APPLE, EOF;
+$EXTERN Lengthw, Nrel, Cp, Fail, Load_File, Platform, Prouts, System, System_Parallel, ON, OFF, True, False, NULL, Windows, POSIX, APPLE, EOF;
 $SPEC Line_Break '\n\r';
 // The characters that need no quotes in an argument of a command: on POSIX and Apple and on Windows (the sign =, the comma and the
 // backslash are special for cmd.exe or for sh, so they are not in the sets where they matter).
@@ -204,7 +204,7 @@ $FUNC Sh2
 // of processors); the result is the exit code of each command in structure brackets.
 $FUNC ShAll
 {
-    s.J e.C = <System_All s.J <ShLines e.C>>;
+    s.J e.C = <System_Parallel s.J <ShLines e.C>>;
 }
 
 $FUNC ShLines

@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-28
+// 2026-12-29
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
-//       MO: Arg, System, System_All, Exit, Get_env, Get_arch, Get_bitness, Get_clang_target,
+//       MO: Arg, System, System_Parallel, Exit, Get_env, Get_arch, Get_bitness, Get_clang_target,
 //           Change_dir, Get_current_dir, Real_Path, List_Dir, Step,
 //           X86, X86_64, ARM, ARM64 (empty functions)
 //-------------------------------------
@@ -159,7 +159,7 @@ static void run_commands(char **commands, int64_t *statuses, size_t count, size_
             continue;
         const DWORD ended = WaitForMultipleObjects((DWORD)active, running, FALSE, INFINITE);
         if (ended >= WAIT_OBJECT_0 + (DWORD)active)
-            refal_abort_end("System_All: cannot wait for a command");
+            refal_abort_end("System_Parallel: cannot wait for a command");
         const size_t i = ended - WAIT_OBJECT_0;
         DWORD code = (DWORD)-1;
         GetExitCodeThread(running[i], &code);
@@ -203,7 +203,7 @@ static void run_commands(char **commands, int64_t *statuses, size_t count, size_
         {
             if (errno == EINTR)
                 continue;
-            refal_abort_end("System_All: cannot wait for a command");
+            refal_abort_end("System_Parallel: cannot wait for a command");
         }
         for (size_t i = 0; i < active; i++)
             if (running[i] == pid)
@@ -219,11 +219,11 @@ static void run_commands(char **commands, int64_t *statuses, size_t count, size_
 }
 #endif
 
-// System_All: <System_All s.Jobs (e.Command1) (e.Command2) ...> - runs the commands as System does, at most s.Jobs at
+// System_Parallel: <System_Parallel s.Jobs (e.Command1) (e.Command2) ...> - runs the commands as System does, at most s.Jobs at
 // the same time (0 - the number of processors, at most 64); all of them are run, a failure of one does not stop the
 // others. The result is the status of each command in structure brackets, in the order of the commands.
 // FAIL for another argument or for a command longer than 8191 characters.
-static void system_all_(void)
+static void system_parallel_(void)
 {
     T_LINKCB *current_argument = refal.previous_argument->next;
     if (current_argument == refal.next_argument || current_argument->tag != TAGN)
@@ -248,7 +248,7 @@ static void system_all_(void)
     char **commands = calloc(count, sizeof *commands);
     int64_t *statuses = calloc(count, sizeof *statuses);
     if (commands == NULL || statuses == NULL)
-        refal_abort_end("System_All: malloc error");
+        refal_abort_end("System_Parallel: malloc error");
     current_argument = first_command;
     for (size_t i = 0; i < count; i++)
     {
@@ -261,7 +261,7 @@ static void system_all_(void)
         }
         commands[i] = malloc(strlen(command) + 1);
         if (commands[i] == NULL)
-            refal_abort_end("System_All: malloc error");
+            refal_abort_end("System_Parallel: malloc error");
         strcpy(commands[i], command);
         current_argument = right_bracket->next;
     }
@@ -307,9 +307,9 @@ done:
     free(statuses);
     return;
 }
-char system_all_0[] = {Z2 'S', 'Y', 'S', 'T', 'E', 'M', '_', 'A', 'L', 'L', (char)10};
-G_L_B uint8_t refalab_system_all = '\122';
-void (*system_all_1)(void) = system_all_;
+char system_parallel_0[] = {Z7 'S', 'Y', 'S', 'T', 'E', 'M', '_', 'P', 'A', 'R', 'A', 'L', 'L', 'E', 'L', (char)15};
+G_L_B uint8_t refalab_system_parallel = '\122';
+void (*system_parallel_1)(void) = system_parallel_;
 
 // Exit: <Exit v.N> - ends the program with the exit code N (a macrodigit, maybe with a sign).
 // FAIL for any other argument.
