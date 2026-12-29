@@ -269,17 +269,13 @@ static void system_parallel_(void)
             current_argument = right_bracket->next;
         }
     }
-    // A status takes at most 4 cells: ( - N ). The cells that the argument lacks are taken from the free memory into
-    // the result (section 3.20 of the documentation), and only after that the cells of the argument are used. When there
-    // are no free cells, the argument is not changed and no command is run.
+    // The result is built in the cells of the argument; a status takes at most 4 cells: ( - N ). Only the cells
+    // that the argument lacks are taken from the free memory, before the commands are run: when there are no free
+    // cells the step is repeated with the same argument, and the commands must not run twice.
     size_t available = 0;
-    T_LINKCB *last_taken = refal.previous_argument;
-    while (last_taken->next != refal.next_argument && available < 4 * count)
-    {
-        last_taken = last_taken->next;
+    for (current_argument = refal.previous_argument->next; current_argument != refal.next_argument && available < 4 * count; current_argument = current_argument->next)
         available++;
-    }
-    if (valid && extended_insert_from_free_memory(refal.previous_result, 4 * count - available))
+    if (valid && (available == 4 * count || extended_insert_from_free_memory(refal.next_argument->previous, 4 * count - available)))
     {
         if (jobs == 0)
             jobs = processors();
@@ -287,8 +283,7 @@ static void system_parallel_(void)
             jobs = MAX_JOBS;
         fflush(stdout); // keep the order of the output of the program and of the commands
         run_commands(commands, statuses, count, jobs);
-        transplantation(refal.next_result->previous, refal.previous_argument, last_taken->next);
-        T_LINKCB *last = refal.previous_result;
+        T_LINKCB *last = refal.previous_argument;
         for (size_t i = 0; i < count; i++)
         {
             T_LINKCB *left_bracket = last->next;
@@ -312,8 +307,7 @@ static void system_parallel_(void)
             right_bracket->info.codep = left_bracket;
             last = right_bracket;
         }
-        // the cells that are not needed leave the result
-        transplantation(refal.previous_argument, last, refal.next_result);
+        transplantation(refal.previous_result, refal.previous_argument, last->next);
     }
     for (size_t i = 0; i < count; i++)
         free(commands[i]);
