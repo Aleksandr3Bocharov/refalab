@@ -269,11 +269,11 @@ static void system_parallel_(void)
             current_argument = right_bracket->next;
         }
     }
-    // The result is built in the cells of the argument; a status takes at most 4 cells: ( - N ). Only the cells
-    // that the argument lacks are taken from the free memory, before the commands are run: when there are no free
-    // cells the step is repeated with the same argument, and the commands must not run twice.
+    // The result is built in the cells of the function symbol and of the argument; a status takes at most 4 cells:
+    // ( - N ). Only the lacking cells are taken from the free memory, before the commands are run: when there are no
+    // free cells the step is repeated with the same argument, and the commands must not run twice.
     size_t available = 0;
-    for (current_argument = refal.previous_argument->next; current_argument != refal.next_argument && available < 4 * count; current_argument = current_argument->next)
+    for (current_argument = refal.previous_argument; current_argument != refal.next_argument && available < 4 * count; current_argument = current_argument->next)
         available++;
     if (valid && (available == 4 * count || extended_insert_from_free_memory(refal.next_argument->previous, 4 * count - available)))
     {
@@ -283,7 +283,8 @@ static void system_parallel_(void)
             jobs = MAX_JOBS;
         fflush(stdout); // keep the order of the output of the program and of the commands
         run_commands(commands, statuses, count, jobs);
-        T_LINKCB *last = refal.previous_argument;
+        T_LINKCB *before_result = refal.previous_argument->previous;
+        T_LINKCB *last = before_result;
         for (size_t i = 0; i < count; i++)
         {
             T_LINKCB *left_bracket = last->next;
@@ -307,7 +308,7 @@ static void system_parallel_(void)
             right_bracket->info.codep = left_bracket;
             last = right_bracket;
         }
-        transplantation(refal.previous_result, refal.previous_argument, last->next);
+        transplantation(refal.previous_result, before_result, last->next);
     }
     for (size_t i = 0; i < count; i++)
         free(commands[i]);
