@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-29
+// 2026-12-30
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
@@ -269,9 +269,17 @@ static void system_parallel_(void)
             current_argument = right_bracket->next;
         }
     }
-    // The cells of the result are taken before the commands are run: when there are no free cells the step is
-    // repeated, and the commands must not run twice. A status takes at most 4 cells: ( - N ).
-    if (valid && extended_insert_from_free_memory(refal.next_result, 4 * count))
+    // A status takes at most 4 cells: ( - N ). The cells that the argument lacks are taken from the free memory into
+    // the result (section 3.20 of the documentation), and only after that the cells of the argument are used. When there
+    // are no free cells, the argument is not changed and no command is run.
+    size_t available = 0;
+    T_LINKCB *last_taken = refal.previous_argument;
+    while (last_taken->next != refal.next_argument && available < 4 * count)
+    {
+        last_taken = last_taken->next;
+        available++;
+    }
+    if (valid && extended_insert_from_free_memory(refal.previous_result, 4 * count - available))
     {
         if (jobs == 0)
             jobs = processors();
@@ -279,7 +287,8 @@ static void system_parallel_(void)
             jobs = MAX_JOBS;
         fflush(stdout); // keep the order of the output of the program and of the commands
         run_commands(commands, statuses, count, jobs);
-        T_LINKCB *last = refal.next_result;
+        transplantation(refal.next_result->previous, refal.previous_argument, last_taken->next);
+        T_LINKCB *last = refal.previous_result;
         for (size_t i = 0; i < count; i++)
         {
             T_LINKCB *left_bracket = last->next;
@@ -303,7 +312,8 @@ static void system_parallel_(void)
             right_bracket->info.codep = left_bracket;
             last = right_bracket;
         }
-        transplantation(refal.previous_result, refal.next_result, last->next);
+        // the cells that are not needed leave the result
+        transplantation(refal.previous_argument, last, refal.next_result);
     }
     for (size_t i = 0; i < count; i++)
         free(commands[i]);
