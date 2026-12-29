@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-23
+// 2026-12-28
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, quoting and execution of the commands of the operating system.
 $START BBSHELL;
 
-$ENTRY Q, QF, MaxCommand, Sh, ShowLog;
-$EXTERN Lengthw, Nrel, Cp, Fail, Load_File, Platform, Prouts, System, ON, OFF, True, False, NULL, Windows, POSIX, APPLE, EOF;
+$ENTRY Q, QF, MaxCommand, Sh, ShAll, ShowLog;
+$EXTERN Lengthw, Nrel, Cp, Fail, Load_File, Platform, Prouts, System, System_All, ON, OFF, True, False, NULL, Windows, POSIX, APPLE, EOF;
 $SPEC Line_Break '\n\r';
 // The characters that need no quotes in an argument of a command: on POSIX and Apple and on Windows (the sign =, the comma and the
 // backslash are special for cmd.exe or for sh, so they are not in the sets where they matter).
@@ -198,6 +198,43 @@ $FUNC Sh2
 {
     s(POSIX APPLE).S e.C = <System e.C>;
     WINDOWS e.C = <System '"' e.C '"'>;
+}
+
+// <ShAll s.Jobs (e.Command1) ...>: executes the commands as Sh does, at most s.Jobs at the same time (0 - the number
+// of processors); the result is the exit code of each command in structure brackets.
+$FUNC ShAll
+{
+    s.J e.C = <System_All s.J <ShLines e.C>>;
+}
+
+$FUNC ShLines
+{
+    = ;
+    (e.C) e.R = <ShLine <Lengthw e.C>> <ShLines e.R>;
+}
+
+$FUNC ShLine
+{
+    s.N e.C = <ShLine1 <Nrel (s.N) <MaxCommand>> e.C>;
+}
+
+$FUNC ShLine1
+{
+    '>' (e.X) s.Y e.C = <Fail 'the command is too long for the operating system: ' e.C>;
+    s.R (e.X) s.Y e.C = <ShLine2 <Cp 'verbose'> e.C>;
+}
+
+$FUNC ShLine2
+{
+    ON e.C = <Prouts '    ' e.C> <ShLine3 <Platform> e.C>;
+    OFF e.C = <ShLine3 <Platform> e.C>;
+}
+
+// The quotes of the whole command on Windows are those of Sh2.
+$FUNC ShLine3
+{
+    s(POSIX APPLE).S e.C = (e.C);
+    WINDOWS e.C = ('"' e.C '"');
 }
 
 // Prints the log file of a failed step.

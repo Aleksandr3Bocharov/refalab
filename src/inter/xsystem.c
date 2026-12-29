@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-27
+// 2026-12-28
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file xsystem.c  ---------
-//       MO: Arg, System, Exit, Get_env, Get_arch, Get_bitness, Get_clang_target,
+//       MO: Arg, System, System_All, Exit, Get_env, Get_arch, Get_bitness, Get_clang_target,
 //           Change_dir, Get_current_dir, Real_Path, List_Dir, Step,
 //           X86, X86_64, ARM, ARM64 (empty functions)
 //-------------------------------------
@@ -24,9 +24,11 @@
 #include <errno.h>
 #include <sys/stat.h>
 #if !defined REFALAB_POSIX && !defined REFALAB_APPLE
+#include <process.h>
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <sys/wait.h>
 #endif
 #include "refalab.h"
 #include "interface.h"
@@ -111,6 +113,203 @@ static void system_(void)
 char system_0[] = {Z6 'S', 'Y', 'S', 'T', 'E', 'M', (char)6};
 G_L_B uint8_t refalab_system = '\122';
 void (*system_1)(void) = system_;
+
+#define MAX_JOBS 64     // the limit of WaitForMultipleObjects
+#define MAX_COMMAND 8191 // the same limit as of System
+
+static uint32_t processors(void)
+{
+#if !defined REFALAB_POSIX && !defined REFALAB_APPLE
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    const long count = (long)info.dwNumberOfProcessors;
+#else
+    const long count = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+    return count < 1 ? 1 : (uint32_t)count;
+}
+
+#if !defined REFALAB_POSIX && !defined REFALAB_APPLE
+static unsigned __stdcall command_thread(void *command)
+{
+    return (unsigned)system((const char *)command);
+}
+
+// Runs the commands, at most jobs at the same time, each one by system() in its own thread; the status of a command
+// that could not be started is -1.
+static void run_commands(char **commands, int64_t *statuses, size_t count, size_t jobs)
+{
+    HANDLE running[MAX_JOBS];
+    size_t command_of[MAX_JOBS];
+    size_t next = 0, active = 0;
+    while (next < count || active > 0)
+    {
+        while (next < count && active < jobs)
+        {
+            HANDLE thread = (HANDLE)_beginthreadex(NULL, 0, command_thread, commands[next], 0, NULL);
+            if (thread == NULL)
+                statuses[next++] = -1;
+            else
+            {
+                running[active] = thread;
+                command_of[active++] = next++;
+            }
+        }
+        if (active == 0)
+            continue;
+        const DWORD ended = WaitForMultipleObjects((DWORD)active, running, FALSE, INFINITE);
+        if (ended >= WAIT_OBJECT_0 + (DWORD)active)
+            refal_abort_end("System_All: cannot wait for a command");
+        const size_t i = ended - WAIT_OBJECT_0;
+        DWORD code = (DWORD)-1;
+        GetExitCodeThread(running[i], &code);
+        CloseHandle(running[i]);
+        statuses[command_of[i]] = (int32_t)code;
+        running[i] = running[--active];
+        command_of[i] = command_of[active];
+    }
+}
+#else
+// Runs the commands, at most jobs at the same time, each one by sh in its own process (as system() does). The status is
+// that of System: the exit code, 128 + the number of the signal, -1 when the command could not be started.
+static void run_commands(char **commands, int64_t *statuses, size_t count, size_t jobs)
+{
+    pid_t running[MAX_JOBS];
+    size_t command_of[MAX_JOBS];
+    size_t next = 0, active = 0;
+    while (next < count || active > 0)
+    {
+        while (next < count && active < jobs)
+        {
+            const pid_t pid = fork();
+            if (pid == 0)
+            {
+                execl("/bin/sh", "sh", "-c", commands[next], (char *)NULL);
+                _exit(127);
+            }
+            if (pid < 0)
+                statuses[next++] = -1;
+            else
+            {
+                running[active] = pid;
+                command_of[active++] = next++;
+            }
+        }
+        if (active == 0)
+            continue;
+        int status = 0;
+        const pid_t pid = waitpid(-1, &status, 0);
+        if (pid < 0)
+        {
+            if (errno == EINTR)
+                continue;
+            refal_abort_end("System_All: cannot wait for a command");
+        }
+        for (size_t i = 0; i < active; i++)
+            if (running[i] == pid)
+            {
+                statuses[command_of[i]] = WIFEXITED(status) ? WEXITSTATUS(status)
+                                          : WIFSIGNALED(status) ? 128 + WTERMSIG(status)
+                                                                : -1;
+                running[i] = running[--active];
+                command_of[i] = command_of[active];
+                break;
+            }
+    }
+}
+#endif
+
+// System_All: <System_All s.Jobs (e.Command1) (e.Command2) ...> - runs the commands as System does, at most s.Jobs at
+// the same time (0 - the number of processors, at most 64); all of them are run, a failure of one does not stop the
+// others. The result is the status of each command in structure brackets, in the order of the commands.
+// FAIL for another argument or for a command longer than 8191 characters.
+static void system_all_(void)
+{
+    T_LINKCB *current_argument = refal.previous_argument->next;
+    if (current_argument == refal.next_argument || current_argument->tag != TAGN)
+    {
+        refal.upshot = 2;
+        return;
+    }
+    size_t jobs = gcoden(current_argument);
+    T_LINKCB *first_command = current_argument->next;
+    size_t count = 0;
+    for (current_argument = first_command; current_argument != refal.next_argument; count++)
+    {
+        if (current_argument->tag != TAGLB)
+        {
+            refal.upshot = 2;
+            return;
+        }
+        current_argument = current_argument->info.codep->next;
+    }
+    if (count == 0)
+        return;
+    char **commands = calloc(count, sizeof *commands);
+    int64_t *statuses = calloc(count, sizeof *statuses);
+    if (commands == NULL || statuses == NULL)
+        refal_abort_end("System_All: malloc error");
+    current_argument = first_command;
+    for (size_t i = 0; i < count; i++)
+    {
+        char command[MAX_COMMAND + 1];
+        const T_LINKCB *right_bracket = current_argument->info.codep;
+        if (get_string_expression(command, MAX_COMMAND, current_argument->next, right_bracket) != right_bracket)
+        {
+            refal.upshot = 2;
+            goto done;
+        }
+        commands[i] = malloc(strlen(command) + 1);
+        if (commands[i] == NULL)
+            refal_abort_end("System_All: malloc error");
+        strcpy(commands[i], command);
+        current_argument = right_bracket->next;
+    }
+    // The cells of the result are taken before the commands are run: when there are no free cells the step is
+    // repeated, and the commands must not run twice. A status takes at most 4 cells: ( - N ).
+    if (!extended_insert_from_free_memory(refal.next_result, 4 * count))
+        goto done;
+    if (jobs == 0)
+        jobs = processors();
+    if (jobs > MAX_JOBS)
+        jobs = MAX_JOBS;
+    fflush(stdout); // keep the order of the output of the program and of the commands
+    run_commands(commands, statuses, count, jobs);
+    T_LINKCB *last = refal.next_result;
+    for (size_t i = 0; i < count; i++)
+    {
+        T_LINKCB *left_bracket = last->next;
+        T_LINKCB *cell = left_bracket->next;
+        int64_t status = statuses[i];
+        if (status < 0)
+        {
+            cell->tag = TAGO;
+            cell->info.code = NULL;
+            cell->info.infoc = '-';
+            cell = cell->next;
+            status = -status;
+        }
+        cell->tag = TAGN;
+        cell->info.code = NULL;
+        pcoden(cell, (uint32_t)status);
+        T_LINKCB *right_bracket = cell->next;
+        left_bracket->tag = TAGLB;
+        left_bracket->info.codep = right_bracket;
+        right_bracket->tag = TAGRB;
+        right_bracket->info.codep = left_bracket;
+        last = right_bracket;
+    }
+    transplantation(refal.previous_result, refal.next_result, last->next);
+done:
+    for (size_t i = 0; i < count; i++)
+        free(commands[i]);
+    free(commands);
+    free(statuses);
+    return;
+}
+char system_all_0[] = {Z2 'S', 'Y', 'S', 'T', 'E', 'M', '_', 'A', 'L', 'L', (char)10};
+G_L_B uint8_t refalab_system_all = '\122';
+void (*system_all_1)(void) = system_all_;
 
 // Exit: <Exit v.N> - ends the program with the exit code N (a macrodigit, maybe with a sign).
 // FAIL for any other argument.

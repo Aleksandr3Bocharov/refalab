@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-25
+// 2026-12-28
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb: the builder of RefalAB programs, written in RefalAB.
@@ -10,7 +10,7 @@
 //
 // Usage:  refalabb [command] [options] [directory] [--run | --debugger [arguments of the program]]
 //   commands:  build (default), compile, rebuild, clean, new
-//   options:   --debug (-d), --verbose (-v), --static (-s), --project (-p) <file>, --help (-h), --run (-r), --debugger (-g);
+//   options:   --debug (-d), --verbose (-v), --static (-s), -j N, --project (-p) <file>, --help (-h), --run (-r), --debugger (-g);
 //              the default mode is release; all the words after --run or --debugger are arguments of the program
 //
 // The directory of a program (the default is the current one):
@@ -40,7 +40,7 @@ $START REFALABB;
 $ENTRY Go, DropOld;
 $EXTERN Platform, Windows, ArgList, Clear_Dir, Cp, DoBuild, ExePath, Exist_Dir, Exist_File, Exit, Fail, ManifestPath, Path;
 $EXTERN ProgName, Prouts, Q, QF, Remove_Dir, Rp, Setup, Sh, StripTrail, NONE, DEBUGGER, RELEASE, DEBUG, PROGRAM;
-$EXTERN MODULES, REBUILD, DropFile, ExeExt, ModeDir, Suffix, DoNew;
+$EXTERN MODULES, REBUILD, DropFile, ExeExt, ModeDir, Suffix, DoNew, Numb;
 $EXTERN ON, OFF, True, False;
 $ENTRY COMPILE, CLEAN;
 $EMPTY NEW;
@@ -71,6 +71,9 @@ $FUNC ParseArgs
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-v') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (ON) (s.Y) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--static') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (OFF) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-s') e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (OFF) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-j') (e.N) e.R = <SetJobs e.N> <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-j') = ERROR 'the option -j needs a number';
+    (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-j' e.N) e.R = <SetJobs e.N> <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('--help') e.R = HELP;
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-h') e.R = HELP;
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-p') (e.X) e.R = <ParseArgs (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.X) e.R>;
@@ -85,6 +88,36 @@ $FUNC ParseArgs
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) ('-' e.O) e.R = ERROR 'unknown option: -' e.O;
     (s.C) (s.M) () (e.P) (s.V) (s.Y) (e.F) (e.X) e.R = <ParseArgs (s.C) (s.M) (e.X) (e.P) (s.V) (s.Y) (e.F) e.R>;
     (s.C) (s.M) (e.D) (e.P) (s.V) (s.Y) (e.F) (e.X) e.R = ERROR 'too many arguments: ' e.X;
+}
+
+// The value of the option -j: a positive number; a number greater than 64 is reduced to 64 by System_All.
+$FUNC SetJobs
+{
+    '0' e.N = <SetJobs1 e.N>;
+    e.N = <SetJobs2 <AllDigits e.N> e.N>;
+}
+
+// Leading zeros are skipped, a number that is only zeros is an error.
+$FUNC SetJobs1
+{
+    = <Fail 'the option -j needs a positive number'>;
+    e.N = <SetJobs e.N>;
+}
+
+$FUNC SetJobs2
+{
+    True s.A = <Rp 'jobs' '=' <Numb s.A>>;
+    True s.A s.B = <Rp 'jobs' '=' <Numb s.A s.B>>;
+    True e.N = <Rp 'jobs' '=' 64>;
+    False e.N = <Fail 'the option -j needs a positive number, not ' e.N>;
+}
+
+$FUNC AllDigits
+{
+    = False;
+    s('0123456789').D = True;
+    s('0123456789').D e.R = <AllDigits e.R>;
+    e.R = False;
 }
 
 // The arguments after --run or --debugger are passed to the program as one string; each of them is quoted for the shell.
@@ -172,6 +205,7 @@ $FUNC Usage
         <Prouts '  -d, --debug           debug mode: no optimization, debug information, trace; the files are in build/debug/<target>/<manifest>'>
         <Prouts '  -v, --verbose         print the commands that ' <ProgName> ' executes'>
         <Prouts '  -s, --static          link the program with the static library of RefalAB (librefalab.a) instead of the dynamic one (refalabdll)'>
+        <Prouts '  -j N                  compile N modules at the same time, at most 64 (default: the number of processors)'>
         <Prouts '  -p, --project <file>  the manifest of the program (the default is refalab.prj): one directory may have several programs'>
         <Prouts '  -h, --help            print this text'>
         <Prouts '  -r, --run [args]      run the program after build or rebuild; it must be the last option'>
