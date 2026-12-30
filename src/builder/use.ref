@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-27
+// 2026-12-30
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the libraries of the entry Use: they are built in the same run and linked with the result.
 $START BBUSE;
 
-$ENTRY Uses, Register, CopyRuntime;
+$ENTRY Uses, Register, CopyRuntime, Order;
+$EXTERN KeepEntries;
 $EXTERN LIBRARY, NONE, MODULES, True, False, Build1, BaseName, CheckType, Cp, DirName, Exist_Dir, Exist_File, Fail;
 $EXTERN GetAll, LibBase, LibOut, LoadProject, ManifestPath, Path, Platform, ProjPath, Prouts, QF, Real_Path, Rp, Sh;
 $EXTERN Src, NULL, Stale, UserLibs, Lower, POSIX, APPLE, WINDOWS;
@@ -132,6 +133,7 @@ $FUNC Register
 $FUNC Register1
 {
     LIBRARY (e.T) =
+        <KeepEntries <Real_Path <ManifestPath>>>
         <Rp 'nodes' '=' <Cp 'nodes'>
             (NODE (<Real_Path <ManifestPath>>) (e.T) (<LinkFile e.T <Platform>>) (<LibOut e.T <Platform>>)
                 (<Cp 'lopts'>) (<Cp 'lflags'>) (<UserLibs>) (<Cp 'useids'>) (<Lower <Cp 'name'>>) (<GetAll ('libs') <Cp 'prog'>>) (<ModFiles>))>;

@@ -1,0 +1,128 @@
+// Copyright (c) 2026 Aleksandr Bocharov
+// SPDX-License-Identifier: MIT
+// 2026-12-30
+// https://github.com/Aleksandr3Bocharov/refalab
+
+// refalabb, the check that a name of $ENTRY is defined only in one module of the result.
+$START BBENTRIES;
+
+$ENTRY CheckEntries, KeepEntries;
+$EXTERN Cp, Fail, Feof, Load_File, Order, Out, ProgName, Prouts, Rp, Shown, Src;
+$EMPTY ENTS;
+
+// Remembers the definitions of the modules of a library (e.Id is the real path of its manifest).
+$FUNC KeepEntries
+{
+    e.Id = <Rp 'libents' '=' <Cp 'libents'> (ENTS (e.Id) <OwnEntries>)>;
+}
+
+// The modules of the current manifest and of all the libraries of its entries Use that are reached.
+$FUNC CheckEntries
+{
+    = <Report <Twice <OwnEntries> <LibEntries <Order () <Cp 'useids'>>>>>;
+}
+
+$FUNC LibEntries
+{
+    = ;
+    (e.I) e.R = <Find (e.I) <Cp 'libents'>> <LibEntries e.R>;
+}
+
+$FUNC Find
+{
+    (e.I) e.A (ENTS (e.I) e.E) e.B = e.E;
+    (e.I) e.L = ;
+}
+
+// The definitions of the current manifest, each is ((e.Name) (e.Source)).
+$FUNC OwnEntries
+{
+    = <Modules ('.ref') ('.ll') <Cp 'mods'>> <Modules ('.c') ('.c.ll') <Cp 'cmods'>>;
+}
+
+// A module written twice in the manifest is read once.
+$FUNC Modules
+{
+    (e.X) (e.LL) = ;
+    (e.X) (e.LL) (e.M) e.A (e.M) e.B = <Modules (e.X) (e.LL) (e.M) e.A e.B>;
+    (e.X) (e.LL) (e.M) e.R =
+        <Read (<Src e.M e.X>) <Load_File 1 <Out e.M e.LL>>> <Modules (e.X) (e.LL) e.R>;
+}
+
+$FUNC Read
+{
+    (e.S) e.L Feof = <Lines (e.S) e.L>;
+    (e.S) e.X = <Fail 'cannot read the file .ll of ' e.S>;
+}
+
+// A function Name is the variable or the alias @refalab_name of LLVM.
+$FUNC Lines
+{
+    (e.S) = ;
+    (e.S) ('@refalab_' e.N ' = ' e.T) e.R = <Kind (e.N) (e.S) ' ' e.T> <Lines (e.S) e.R>;
+    (e.S) (e.L) e.R = <Lines (e.S) e.R>;
+}
+
+// e.A are the words before the kind of the object.
+$FUNC Kind
+{
+    (e.N) (e.S) e.A ' alias ' e.B = <Defined (e.N) (e.S) e.A>;
+    (e.N) (e.S) e.A ' global ' e.B = <Defined (e.N) (e.S) e.A>;
+    (e.N) (e.S) e.A ' constant ' e.B = <Defined (e.N) (e.S) e.A>;
+    (e.N) (e.S) e.T = ;
+}
+
+// A declaration, a local object and an object that may be defined many times do not count.
+$FUNC Defined
+{
+    (e.N) (e.S) e.A 'extern' e.B = ;
+    (e.N) (e.S) e.A 'internal' e.B = ;
+    (e.N) (e.S) e.A 'private' e.B = ;
+    (e.N) (e.S) e.A 'weak' e.B = ;
+    (e.N) (e.S) e.A 'linkonce' e.B = ;
+    (e.N) (e.S) e.A 'common' e.B = ;
+    (e.N) (e.S) e.A = ((e.N) (e.S));
+}
+
+// The names that are defined more than once, each is ((e.Name) (e.Source1) (e.Source2) ...).
+$FUNC Twice
+{
+    = ;
+    ((e.N) (e.S)) e.R = <Twice1 (e.N) <Same (e.N) ((e.S)) () e.R>>;
+}
+
+// <Same (e.Name) (e.Sources) (e.Others) e.List> splits the list by the name.
+$FUNC Same
+{
+    (e.N) (e.F) (e.O) = (e.F) e.O;
+    (e.N) (e.F) (e.O) ((e.N) (e.S)) e.R = <Same (e.N) (e.F (e.S)) (e.O) e.R>;
+    (e.N) (e.F) (e.O) (e.E) e.R = <Same (e.N) (e.F) (e.O (e.E)) e.R>;
+}
+
+$FUNC Twice1
+{
+    (e.N) ((e.S)) e.O = <Twice e.O>;
+    (e.N) (e.F) e.O = ((e.N) e.F) <Twice e.O>;
+}
+
+$FUNC Report
+{
+    = ;
+    e.D = <Messages e.D> <Fail 'duplicate names of $ENTRY'>;
+}
+
+$FUNC Messages
+{
+    = ;
+    ((e.N) e.F) e.R =
+        <Prouts <ProgName> ': error: $ENTRY ' e.N ' is defined more than once: ' <Shown <Join e.F>>>
+        <Messages e.R>;
+}
+
+$FUNC Join
+{
+    (e.S) = e.S;
+    (e.S) e.R = e.S ', ' <Join e.R>;
+}
+
+$END.
