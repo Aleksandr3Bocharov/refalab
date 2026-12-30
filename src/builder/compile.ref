@@ -13,6 +13,7 @@ $EXTERN CInclude, CRequired, Cp, DepFiles, DropFile, ExeExt, Exist_Dir, Exist_Fi
 $EXTERN DropOld, LLRequired, Link, LoadProject, Load_File, Make_Dir, ModEntries, ModOpts, ModPlain, ModeDir, Opts;
 $EXTERN Out, OutDir, Path, Prouts, Q, QF, Root, Rp, Save_File, Sh, ShAll, ShowLog, Src, Stale, StampOk, StdC, StdLL;
 $EXTERN Suffix, WriteStamp, True, False, NULL, Feof, Ferror, MODULES;
+$EMPTY LL;
 $EXTERN ProgName, Shown, Platform, Windows, POSIX, APPLE, Get_Arch, Get_Bitness, Get_Clang_Target, X86, X86_64, ARM, ARM64;
 
 // A module that cannot be compiled does not stop the others: it is remembered, and the build stops after all of them.
@@ -172,28 +173,37 @@ $FUNC MkTargetDir
 $FUNC RunJobs
 {
     = ;
-    e.J = <Finish (e.J) <EmitLL (e.J) <ShAll <Jobs <Cp 'jobs'>> <Commands e.J>>>>;
+    e.J = <RunRef <Split () () e.J>>;
+}
+
+// The texts of the sources in the jobs are large, so the jobs are never copied: each function uses them once.
+// <Split () () e.Jobs> is (e.Commands) and the same jobs, only the commands are copied.
+$FUNC Split
+{
+    (e.C) (e.D) = (e.C) e.D;
+    (e.C) (e.D) ((e.X) (e.M) (e.Cmd) (e.L)) e.R =
+        <Split (e.C (e.Cmd)) (e.D ((e.X) (e.M) (e.Cmd) (e.L))) e.R>;
+}
+
+$FUNC RunRef
+{
+    (e.C) e.J = <RunLL <SplitLL () () (<ShAll <Jobs <Cp 'jobs'>> e.C>) e.J>>;
 }
 
 // A module in C that is compiled successfully is given to clang once more to get its file .ll, where CheckEntries
-// reads the names of the functions. The result is the codes of the jobs, a code of the second run replaces the first.
-$FUNC EmitLL
+// reads the names of the functions.
+// <SplitLL () () (e.Codes) e.Jobs> is (e.Commands) of the second run and the pairs of a code and a job.
+$FUNC SplitLL
 {
-    (e.J) e.C = <MergeLL (e.J) (e.C) <ShAll <Jobs <Cp 'jobs'>> <LLCommands (e.J) e.C>>>;
+    (e.C) (e.D) () = (e.C) e.D;
+    (e.C) (e.D) ((0) e.K) (('.c') (e.M) e.T) e.R =
+        <SplitLL (e.C (<LLCommand e.M>)) (e.D (LL (('.c') (e.M) e.T))) (e.K) e.R>;
+    (e.C) (e.D) ((e.Code) e.K) (e.J) e.R = <SplitLL (e.C) (e.D ((e.Code) (e.J))) (e.K) e.R>;
 }
 
-$FUNC LLCommands
+$FUNC RunLL
 {
-    () = ;
-    ((('.c') (e.M) e.T) e.J) (0) e.C = (<LLCommand e.M>) <LLCommands (e.J) e.C>;
-    ((e.X) e.J) (e.Code) e.C = <LLCommands (e.J) e.C>;
-}
-
-$FUNC MergeLL
-{
-    () () = ;
-    ((('.c') (e.M) e.T) e.J) ((0) e.C) (e.Code) e.D = (e.Code) <MergeLL (e.J) (e.C) e.D>;
-    ((e.X) e.J) ((e.Code) e.C) e.D = (e.Code) <MergeLL (e.J) (e.C) e.D>;
+    (e.C) e.D = <Finish (<ShAll <Jobs <Cp 'jobs'>> e.C>) e.D>;
 }
 
 // The value of the option -j: 0 (the number of processors) by default.
@@ -203,17 +213,18 @@ $FUNC Jobs
     s.N = s.N;
 }
 
-$FUNC Commands
-{
-    = ;
-    ((e.X) (e.M) (e.Cmd) (e.L)) e.R = (e.Cmd) <Commands e.R>;
-}
-
+// Takes the results in the order of the modules. The code of a module with a second run is the code of that run.
 $FUNC Finish
 {
     () = ;
-    ((('.ref') (e.M) (e.Cmd) (e.L)) e.J) (e.Code) e.C = <CompileRef3 (e.M) (e.Cmd) (e.L) e.Code> <Finish (e.J) e.C>;
-    ((('.c') (e.M) (e.Cmd) (e.L)) e.J) (e.Code) e.C = <CompileC3 (e.M) (e.Cmd) (e.L) e.Code> <Finish (e.J) e.C>;
+    ((e.Code) e.C) (LL (e.J)) e.R = <Finish1 (e.Code) e.J> <Finish (e.C) e.R>;
+    (e.C) ((e.Code) (e.J)) e.R = <Finish1 (e.Code) e.J> <Finish (e.C) e.R>;
+}
+
+$FUNC Finish1
+{
+    (e.Code) ('.ref') (e.M) (e.Cmd) (e.L) = <CompileRef3 (e.M) (e.Cmd) (e.L) e.Code>;
+    (e.Code) ('.c') (e.M) (e.Cmd) (e.L) = <CompileC3 (e.M) (e.Cmd) (e.L) e.Code>;
 }
 
 $FUNC CompileRefs
