@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Aleksandr Bocharov
+// Copyright (c) 2027 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-31
+// 2027-01-01
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the check that a name of $ENTRY is defined only in one module of the result and not in the library of RefalAB, and the check of $ENTRY Go.
@@ -137,6 +137,8 @@ $FUNC Read
 $FUNC Lines
 {
     (e.S) = ;
+    (e.S) ('define ' e.A '@refalab_' e.N '(' e.T) e.R = <CCode (e.N) (e.S) ' ' e.A> <Lines (e.S) e.R>;
+    (e.S) ('@refalab_' e.N ' = ' e.A 'alias ' e.T) e.R = <Alias (e.N) (e.S) (' ' e.A) e.T> <Lines (e.S) e.R>;
     (e.S) ('@refalab_' e.N ' = ' e.T) e.R = <Kind (e.N) (e.S) ' ' e.T> <Lines (e.S) e.R>;
     (e.S) (e.L) e.R = <Lines (e.S) e.R>;
 }
@@ -148,6 +150,23 @@ $FUNC Kind
     (e.N) (e.S) e.A ' global ' e.B = <Primary (e.B) <Defined (e.N) (e.S) e.A>>;
     (e.N) (e.S) e.A ' constant ' e.B = <Primary (e.B) <Defined (e.N) (e.S) e.A>>;
     (e.N) (e.S) e.T = ;
+}
+
+// The name refalab_ belongs to the object of a function of RefalAB: the code of its head and, for a primary function,
+// the pointer to the C function. A C function or its alias with such a name is called as that object and crashes.
+$FUNC CCode
+{
+    (e.N) (e.S) e.A 'internal' e.B = ;
+    (e.N) (e.S) e.A 'private' e.B = ;
+    (e.N) (e.S) e.A =
+        <Fail <Upper e.N> ' (' <Shown e.S> ') is a C function, the name refalab_ is only for the variable of a primary function'>;
+}
+
+// An alias of a module in RefalAB and of a variable is of the type i8, any other is an alias of code.
+$FUNC Alias
+{
+    (e.N) (e.S) (e.A) 'i8,' e.T = <Kind (e.N) (e.S) e.A 'alias i8,' e.T>;
+    (e.N) (e.S) (e.A) e.T = <CCode (e.N) (e.S) e.A>;
 }
 
 // GO of a module in C must be a primary function with a C function: the code of its head is '\122' (i8 82 in .ll).
