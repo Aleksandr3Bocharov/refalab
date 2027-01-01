@@ -1,6 +1,6 @@
-// Copyright (c) 2026 Aleksandr Bocharov
+// Copyright (c) 2027 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-31
+// 2027-01-01
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file identifiers.c  ----------
@@ -104,6 +104,7 @@ void function_definition(void)
         {
             label->cursor_number_defined = scanner.label_cursor_number;
             label->has_sentences = true;
+            label->mode |= 0020; // defined, the address is set at the end of the module (function_pool_finalize)
             T_STORED_FUNCTION *func = function_pool_begin(label);
             function_pool_set_name(func, scanner.label_name, scanner.label_name_length);
             function_pool_set_current_function(func);
@@ -284,13 +285,13 @@ void set_equ(const char *identifier1, uint8_t identifier1_length, size_t identif
     T_LABEL *label2 = lookup_label(identifier2, identifier2_length, identifier2_cursor_number);
     if (label1 == label2)
         return;
-    if ((label1->mode & 0300) == 0)
+    if ((label1->mode & 0020) == 0)
     {
         label2->type |= label1->type;
         label1->cursor_number_defined = identifier1_cursor_number;
         macrocode_equ(label1, label2);
     }
-    else if ((label2->mode & 0300) == 0)
+    else if ((label2->mode & 0020) == 0)
     {
         label1->type |= label2->type;
         label2->cursor_number_defined = identifier2_cursor_number;
@@ -338,7 +339,7 @@ static void function_head(const char *identifier, uint8_t identifier_length)
 static void check_identifier(T_LABEL *label) // check identifier attributes on confirmness
 {
     T_LABEL *not_equ_label = resolve_label_alias(label);
-    if ((label->mode & 0300) == 0)
+    if ((label->mode & 0020) == 0)
     {
         scanner.last_error_cursor = label->usage_list.cursor_numbers[0];
         print_error_three_strings(512, "Label", label->identifier, label->identifier_length, " not defined");
