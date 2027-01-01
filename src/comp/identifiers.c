@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-16
+// 2026-12-31
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file identifiers.c  ----------
@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <string.h>
 #include "refalab.h"
 #include "identifiers.h"
 #include "print_errors.h"
@@ -102,6 +103,7 @@ void function_definition(void)
         else
         {
             label->cursor_number_defined = scanner.label_cursor_number;
+            label->has_sentences = true;
             T_STORED_FUNCTION *func = function_pool_begin(label);
             function_pool_set_name(func, scanner.label_name, scanner.label_name_length);
             function_pool_set_current_function(func);
@@ -204,6 +206,8 @@ void set_entry(const char *identifier, uint8_t identifier_length, size_t identif
     fprintf(stderr, "set_entry: %.*s external name=%.*s\n", identifier_length, identifier, identifier_extern_length, identifier_extern);
 #endif
     T_LABEL *label = lookup_label(identifier, identifier_length, identifier_cursor_number);
+    if (identifier_extern_length == 2 && strncmp(identifier_extern, "GO", 2) == 0)
+        label->is_go = true;
     macrocode_entry(label, identifier_extern, identifier_extern_length, identifier_extern_cursor_number);
     return;
 }
@@ -329,8 +333,8 @@ static void function_head(const char *identifier, uint8_t identifier_length)
 }
 
 // Checks the attributes of a label at the end of the module:
-// it is defined (512), is not both extern and entry (511) and
-// is not used both as a function and as a specifier (502).
+// it is defined (512), is not both extern and entry (511), is not used both as a function
+// and as a specifier (502), and GO is a function with sentences (513).
 static void check_identifier(T_LABEL *label) // check identifier attributes on confirmness
 {
     T_LABEL *not_equ_label = resolve_label_alias(label);
@@ -348,6 +352,11 @@ static void check_identifier(T_LABEL *label) // check identifier attributes on c
     {
         scanner.last_error_cursor = label->usage_list.cursor_numbers[0];
         print_error_three_strings(502, "Label", label->identifier, label->identifier_length, " both specifier and function");
+    }
+    if (label->is_go && (not_equ_label->mode & 0300) == 0100 && !not_equ_label->has_sentences)
+    {
+        scanner.last_error_cursor = label->usage_list.cursor_numbers[0];
+        print_error_three_strings(513, "Label", label->identifier, label->identifier_length, " is GO, it must be a function with sentences");
     }
     return;
 }

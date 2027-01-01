@@ -128,7 +128,7 @@ $FUNC After
 $FUNC LinkKind
 {
     MODULES = ;
-    s.K = <CheckEntries> <LinkType s.K <Cp 'type'>>;
+    s.K = <CheckEntries <Cp 'type'>> <LinkType s.K <Cp 'type'>>;
 }
 
 $FUNC LinkType

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-11-17
+// 2026-12-31
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file avl_identifiers.h  -----------
@@ -47,6 +47,8 @@ typedef struct label
     T_USAGE_LIST *last_usage_list;          // on the end of usage list
     T_USAGE_LIST usage_list;                // where used
     size_t cursor_number_defined;           // where defined
+    uint8_t has_sentences;                   // defined as a function with sentences
+    uint8_t is_go;                           // $ENTRY with the external name GO
     char identifier[MAX_IDENTIFIER_LENGTH]; // identifier
     uint8_t identifier_length;              // identifier length
     struct label *left_label;               // left reference

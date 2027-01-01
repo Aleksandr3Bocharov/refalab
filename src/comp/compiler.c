@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-30
+// 2026-12-31
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file compiler.c  ----------
@@ -338,7 +338,7 @@ int main(int argc, char *argv[])
     scanner.module_number = 0;
     printf("\n");
     // Aleksandr Bocharov   // compiler version
-    printf("RefalAB Version 2.3-dev 20261230 (c) Aleksandr Bocharov\n");
+    printf("RefalAB Version 2.3-dev 20261231 (c) Aleksandr Bocharov\n");
     printf("https://github.com/Aleksandr3Bocharov/refalab\n");
     printf("Compiled with clang version: %s\n", CLANG_VERSION);
     printf("Target: %s\n", CLANG_TARGET_TRIPLE);
@@ -660,7 +660,7 @@ int main(int argc, char *argv[])
             print_conclusion();
             module_state = END_OF_SYSIN;
             break;
-        // End of the program: files are closed, the empty or erroneous .ll file is removed,
+        // End of the program: files are closed, the erroneous .ll file is removed,
         // otherwise it is compiled to an object file by clang.
         case END_OF_SYSIN:
 #if defined REFALAB_DEBUG
@@ -673,7 +673,7 @@ int main(int argc, char *argv[])
                 fclose(refalab_source_listing);
             module_length = macrocode_where();
             fclose(llvm_source);
-            if (module_length == 0 || flags.was_error)
+            if (flags.was_error)
                 unlink(filename);
             else if (!options.llvm_source_only)
             {

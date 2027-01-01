@@ -1,14 +1,76 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-30
+// 2026-12-31
 // https://github.com/Aleksandr3Bocharov/refalab
 
-// refalabb, the check that a name of $ENTRY is defined only in one module of the result.
+// refalabb, the check that a name of $ENTRY is defined only in one module of the result and not in the library of RefalAB, and the check of $ENTRY Go.
 $START BBENTRIES;
 
 $ENTRY CheckEntries, KeepEntries;
-$EXTERN Cp, Fail, Feof, Load_File, Order, Out, ProgName, Prouts, Rp, Shown, Src;
+$EXTERN Upper, TrialLink, EOF, NULL, True, False, Cp, Fail, Feof, Load_File, Order, Out, ProgName, Prouts, Rp, Shown, Src;
 $EMPTY ENTS;
+
+// The names of the library of RefalAB cannot be defined again. The trial link fails on them; other errors of it are
+// left to the real link.
+$FUNC CheckRuntime
+{
+    0 e.E = ;
+    s.Code e.E = <ReportRuntime <Clashes (<LogLines <Load_File 2 <Out 'link_check.log'>>>) e.E>>;
+}
+
+$FUNC LogLines
+{
+    e.M NULL = ;
+    e.L s(:EOF:).R e.C = e.L;
+}
+
+// The own definitions that the linker reports.
+$FUNC Clashes
+{
+    (e.L) = ;
+    (e.L) ((e.N) (e.S)) e.R = <Clash <Reported (e.N) e.L> ((e.N) (e.S))> <Clashes (e.L) e.R>;
+}
+
+$FUNC Clash
+{
+    True e.D = e.D;
+    False e.D = ;
+}
+
+// The messages of GNU ld, lld and the linker of Apple.
+$FUNC Reported
+{
+    (e.N) = False;
+    (e.N) (e.L) e.R = <Reported1 <Duplicate e.L> (e.N) (e.L) e.R>;
+}
+
+$FUNC Duplicate
+{
+    e.A 'multiple definition' e.B = True;
+    e.A 'duplicate symbol' e.B = True;
+    e.L = False;
+}
+
+$FUNC Reported1
+{
+    True (e.N) (e.A 'refalab_' e.N '\'' e.B) e.R = True;
+    True (e.N) (e.A 'refalab_' e.N) e.R = True;
+    s.D (e.N) (e.L) e.R = <Reported (e.N) e.R>;
+}
+
+$FUNC ReportRuntime
+{
+    = ;
+    e.D = <RuntimeMessages e.D> <Fail 'names of the RefalAB library are defined again'>;
+}
+
+$FUNC RuntimeMessages
+{
+    = ;
+    ((e.N) (e.S)) e.R =
+        <Prouts <ProgName> ': error: $ENTRY ' <Upper e.N> ' (' <Shown e.S> ') is already defined in the RefalAB library'>
+        <RuntimeMessages e.R>;
+}
 
 // Remembers the definitions of the modules of a library (e.Id is the real path of its manifest).
 $FUNC KeepEntries
@@ -17,9 +79,25 @@ $FUNC KeepEntries
 }
 
 // The modules of the current manifest and of all the libraries of its entries Use that are reached.
+// e.T is the type of the current manifest.
 $FUNC CheckEntries
 {
-    = <Report <Twice <OwnEntries> <LibEntries <Order () <Cp 'useids'>>>>>;
+    e.T = <CheckAll (e.T) <OwnEntries>>;
+}
+
+$FUNC CheckAll
+{
+    (e.T) e.E = <CheckGo (e.T) e.E> <Report <Twice e.E <LibEntries <Order () <Cp 'useids'>>>>>
+        <CheckRuntime <TrialLink> e.E>;
+}
+
+// A program must have Go in its own modules (not only in a library), a library must not have it.
+$FUNC CheckGo
+{
+    ('program') e.A (('go') (e.S)) e.B = ;
+    ('program') e.E = <Fail 'the program has no $ENTRY GO in its modules'>;
+    (e.T) e.A (('go') (e.S)) e.B = <Fail '$ENTRY GO is not allowed in a library: ' <Shown e.S>>;
+    (e.T) e.E = ;
 }
 
 $FUNC LibEntries
@@ -67,20 +145,37 @@ $FUNC Lines
 $FUNC Kind
 {
     (e.N) (e.S) e.A ' alias ' e.B = <Defined (e.N) (e.S) e.A>;
-    (e.N) (e.S) e.A ' global ' e.B = <Defined (e.N) (e.S) e.A>;
-    (e.N) (e.S) e.A ' constant ' e.B = <Defined (e.N) (e.S) e.A>;
+    (e.N) (e.S) e.A ' global ' e.B = <Primary (e.B) <Defined (e.N) (e.S) e.A>>;
+    (e.N) (e.S) e.A ' constant ' e.B = <Primary (e.B) <Defined (e.N) (e.S) e.A>>;
     (e.N) (e.S) e.T = ;
 }
 
-// A declaration, a local object and an object that may be defined many times do not count.
+// GO of a module in C must be a primary function with a C function: the code of its head is '\122' (i8 82 in .ll).
+// An empty primary function ('\002') cannot be the start of a program. e.B is the value of the object.
+$FUNC Primary
+{
+    (e.B) (('go') (e.S)) = <PrimaryGo (e.S) e.B>;
+    (e.B) e.D = e.D;
+}
+
+$FUNC PrimaryGo
+{
+    (e.S) 'i8 82,' e.B = (('go') (e.S));
+    (e.S) e.B = <Fail 'GO (' <Shown e.S> ') must be a primary function that is not empty'>;
+}
+
+// A declaration, a local object and an object that may be defined many times do not count. A weak or common definition
+// is an error: the linker would not report that it replaces or is replaced by another definition of the name.
 $FUNC Defined
 {
     (e.N) (e.S) e.A 'extern' e.B = ;
     (e.N) (e.S) e.A 'internal' e.B = ;
     (e.N) (e.S) e.A 'private' e.B = ;
-    (e.N) (e.S) e.A 'weak' e.B = ;
+    (e.N) (e.S) e.A 'weak' e.B =
+        <Fail <Upper e.N> ' (' <Shown e.S> ') is weak, a weak definition is not allowed'>;
     (e.N) (e.S) e.A 'linkonce' e.B = ;
-    (e.N) (e.S) e.A 'common' e.B = ;
+    (e.N) (e.S) e.A 'common' e.B =
+        <Fail <Upper e.N> ' (' <Shown e.S> ') is common, a common definition is not allowed'>;
     (e.N) (e.S) e.A = ((e.N) (e.S));
 }
 
@@ -115,7 +210,7 @@ $FUNC Messages
 {
     = ;
     ((e.N) e.F) e.R =
-        <Prouts <ProgName> ': error: $ENTRY ' e.N ' is defined more than once: ' <Shown <Join e.F>>>
+        <Prouts <ProgName> ': error: $ENTRY ' <Upper e.N> ' is defined more than once: ' <Shown <Join e.F>>>
         <Messages e.R>;
 }
 

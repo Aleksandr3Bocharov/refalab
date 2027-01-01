@@ -1,15 +1,15 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-25
+// 2026-12-30
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the linking of the program.
 $START BBLINK;
 
-$ENTRY Link;
+$ENTRY Link, TrialLink;
 $EXTERN LIBRARY, SharedFlags, UserLibs;
 $EXTERN LibFile, QF, Flags, MaxCommand, Lengthw, Nrel, Save_File, Feof, Cp, DropFile, ExeName, ExePath, Fail, Initiator, IsNewer, LinkFlags, Out, Path, Prouts, Q, Root, Sh;
-$EXTERN ShowLog, Stale, StampOk, Suffix, TargetLine, WriteStamp, DEBUGGER, PROGRAM, True, False;
+$EXTERN Platform, StaticLibFile, POSIX, APPLE, WINDOWS, ShowLog, Stale, StampOk, Suffix, TargetLine, WriteStamp, DEBUGGER, PROGRAM, True, False;
 
 // The program is linked only if the executable file is missing, is not newer than the objects, the library of the mode or
 // the initiator, the stamp (the command of the linker with the objects and the options) differs from the current one,
@@ -115,6 +115,74 @@ $FUNC DropArchive
 {
     LIBRARY 'static' = <DropFile <ExePath LIBRARY>>;
     s.K e.T = ;
+}
+
+// The trial link of the objects of the modules with the whole static library of RefalAB: the linker reports the names
+// defined in both of them. It is done for any way of linking of the program. The result is the exit code, the messages
+// of the linker are in link_check.log; the linked file is not needed and is removed.
+$FUNC TrialLink
+{
+    = <TrialLink1 <Platform> <StaticLibFile>>;
+}
+
+$FUNC TrialLink1
+{
+    s.P e.L = <TrialRun (<TrialArgs s.P e.L>) <Out 'link_check.out'>>;
+}
+
+// Windows has no relocatable link (-r), so a trial DLL is linked there.
+$FUNC TrialArgs
+{
+    POSIX e.L =
+        ('-nostdlib') ('-r') ('-o') (<Out 'link_check.out'>) <ObjDeps>
+        ('-Wl,--whole-archive') (e.L) ('-Wl,--no-whole-archive');
+    APPLE e.L =
+        ('-nostdlib') ('-r') ('-o') (<Out 'link_check.out'>) <ObjDeps>
+        ('-Xlinker') ('-force_load') ('-Xlinker') (e.L);
+    WINDOWS e.L =
+        ('-shared') ('-o') (<Out 'link_check.out'>) <ObjDeps>
+        ('-Wl,--whole-archive') (e.L) ('-Wl,--no-whole-archive');
+}
+
+$FUNC TrialRun
+{
+    (e.A) e.F = <TrialRun1 (e.F) <TrialSh (e.A) <Flags e.A>>>;
+}
+
+$FUNC TrialRun1
+{
+    (e.F) s.Code = <DropFile e.F> s.Code;
+}
+
+$FUNC TrialSh
+{
+    (e.A) e.C = <TrialSh1 <Nrel (<Count <Lengthw e.C>>) <MaxCommand>> (e.A) e.C>;
+}
+
+$FUNC TrialSh1
+{
+    '>' (e.X) s.Y (e.A) e.C =
+        <TrialRsp (<Out 'link_check.rsp'>) <Save_File 1 (<Out 'link_check.rsp'>) <RspLines e.A>>>;
+    s.R (e.X) s.Y (e.A) e.C = <Sh <CLocale <Platform>> 'clang' e.C <TrialRedirect>>;
+}
+
+$FUNC TrialRsp
+{
+    (e.F) = <Sh <CLocale <Platform>> 'clang ' <Q '@' e.F> <TrialRedirect>>;
+    (e.F) Feof = <Sh <CLocale <Platform>> 'clang ' <Q '@' e.F> <TrialRedirect>>;
+    (e.F) e.X = <Fail 'cannot write ' e.F>;
+}
+
+// The messages of the linker are read, so they must not be translated. lld of Windows does not translate them.
+$FUNC CLocale
+{
+    WINDOWS = ;
+    s.P = 'LC_ALL=C ';
+}
+
+$FUNC TrialRedirect
+{
+    = ' > ' <QF <Out 'link_check.log'>> ' 2>&1';
 }
 
 // A command that is too long (many modules) is replaced by a response file of clang with the same arguments.

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-16
+// 2026-12-31
 // https://github.com/Aleksandr3Bocharov/refalab
 
 //----------  file macrocode.c  ----------
@@ -410,10 +410,11 @@ void macrocode_end(void)
     char buffer_string[1024]; // Increased buffer size for safe formatting of long identifiers
     // Module header. Using packed structure syntax <{ ... }>
     // to prevent LLVM from inserting unexpected padding between bytes and pointers.
-    sprintf(buffer_string, "@_d%" PRIu32 "$ = private global <{\n", scanner.module_number);
-    write_llvm_source(fputs(buffer_string, llvm_source));
+    // A module without functions has no data, its .ll is left empty.
     if (module_length != 0)
     {
+        sprintf(buffer_string, "@_d%" PRIu32 "$ = private global <{\n", scanner.module_number);
+        write_llvm_source(fputs(buffer_string, llvm_source));
         // ====================================================================
         // PASS 1: Generate the exact type map of the packed structure
         // ====================================================================

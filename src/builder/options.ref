@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Aleksandr Bocharov
 // SPDX-License-Identifier: MIT
-// 2026-12-25
+// 2026-12-30
 // https://github.com/Aleksandr3Bocharov/refalab
 
 // refalabb, the options of the compilers and of the linker.
 $START BBOPTIONS;
 
-$ENTRY StdLL, StdC, LLRequired, CRequired, CInclude, LinkFlags, Initiator, IsPlainAtom, ModPlain;
+$ENTRY StdLL, StdC, LLRequired, CRequired, CInclude, LinkFlags, Initiator, IsPlainAtom, ModPlain, StaticLibFile;
 $ENTRY LibFile, ModEntries, ModOpts, LinkOpts, LinkFlagsOpts, Opts, Flags;
 $ENTRY Pic, SharedFlags, UserLibs;
 $EXTERN LibBase;
@@ -210,6 +210,12 @@ $FUNC LibFile1
     ON POSIX = <LibPath 'dll' '.so'>;
     ON APPLE = <LibPath 'dll' '.dylib'>;
     s.Y s.P = <LibPath <DllTag s.Y> '.a'>;
+}
+
+// The static library of RefalAB of the mode, with any way of linking of the program.
+$FUNC StaticLibFile
+{
+    = <LibPath <DllTag OFF> '.a'>;
 }
 
 // The suffix of the mode is that of Suffix.
